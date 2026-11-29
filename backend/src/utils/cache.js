@@ -6,7 +6,14 @@ import { DEFAULT_CLUB_TIMEZONE, normalizeClubTimezone } from './timeHelper.js';
 export const tenantCache = new NodeCache({ stdTTL: 600, checkperiod: 120 });
 
 /**
- * @returns {{ connectionStringDB: string, timezone: string } | undefined}
+ * @returns {{
+ *   connectionStringDB: string,
+ *   timezone: string,
+ *   nombre?: string,
+ *   logoUrl?: string,
+ *   primaryColor?: string,
+ *   secondaryColor?: string,
+ * } | undefined}
  */
 export const getCachedTenant = (clubIdentifier) => {
     const raw = tenantCache.get(clubIdentifier);
@@ -18,13 +25,26 @@ export const getCachedTenant = (clubIdentifier) => {
     return {
         connectionStringDB: raw.connectionStringDB,
         timezone: normalizeClubTimezone(raw.timezone),
+        nombre: raw.nombre || '',
+        logoUrl: raw.logoUrl || '',
+        primaryColor: raw.primaryColor || '',
+        secondaryColor: raw.secondaryColor || '',
     };
 };
 
-export const setCachedTenant = (clubIdentifier, connectionStringDB, timezone) => {
+export const setCachedTenant = (
+    clubIdentifier,
+    connectionStringDB,
+    timezone,
+    { nombre = '', logoUrl = '', primaryColor = '', secondaryColor = '' } = {},
+) => {
     tenantCache.set(clubIdentifier, {
         connectionStringDB,
         timezone: normalizeClubTimezone(timezone),
+        nombre,
+        logoUrl,
+        primaryColor,
+        secondaryColor,
     });
 };
 

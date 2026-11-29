@@ -54,6 +54,10 @@ export const resolveTenant = async (req, res, next) => {
         let cached = getCachedTenant(clubIdentifier);
         let connectionStringDB = cached?.connectionStringDB;
         let timezone = cached?.timezone;
+        let clubNombre = cached?.nombre || '';
+        let clubLogoUrl = cached?.logoUrl || '';
+        let clubPrimaryColor = cached?.primaryColor || '';
+        let clubSecondaryColor = cached?.secondaryColor || '';
 
         if (!connectionStringDB) {
             console.log(`[Cache Miss] Solicitando DB info para el tenant: ${clubIdentifier} al Super-Admin...`);
@@ -68,7 +72,16 @@ export const resolveTenant = async (req, res, next) => {
 
             connectionStringDB = response.data.connectionStringDB;
             timezone = normalizeClubTimezone(response.data.timezone || DEFAULT_CLUB_TIMEZONE);
-            setCachedTenant(clubIdentifier, connectionStringDB, timezone);
+            clubNombre = response.data.nombre || '';
+            clubLogoUrl = response.data.logoUrl || '';
+            clubPrimaryColor = response.data.primaryColor || '';
+            clubSecondaryColor = response.data.secondaryColor || '';
+            setCachedTenant(clubIdentifier, connectionStringDB, timezone, {
+                nombre: clubNombre,
+                logoUrl: clubLogoUrl,
+                primaryColor: clubPrimaryColor,
+                secondaryColor: clubSecondaryColor,
+            });
         }
 
         timezone = normalizeClubTimezone(timezone || DEFAULT_CLUB_TIMEZONE);
@@ -79,6 +92,10 @@ export const resolveTenant = async (req, res, next) => {
         req.models = getTenantModels(req.tenantDB);
         req.clubIdentifier = clubIdentifier;
         req.clubTimezone = timezone;
+        req.clubNombre = clubNombre || clubIdentifier;
+        req.clubLogoUrl = clubLogoUrl || '';
+        req.clubPrimaryColor = clubPrimaryColor || '';
+        req.clubSecondaryColor = clubSecondaryColor || '';
 
         next();
     } catch (error) {
