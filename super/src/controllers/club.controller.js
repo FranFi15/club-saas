@@ -190,6 +190,10 @@ const getClubDbInfo = asyncHandler(async (req, res) => {
         connectionStringDB: club.connectionStringDB,
         apiSecretKey: club.apiSecretKey,
         timezone: normalizeClubTimezone(club.timezone || DEFAULT_CLUB_TIMEZONE),
+        nombre: club.nombre,
+        logoUrl: club.logoUrl,
+        primaryColor: club.primaryColor,
+        secondaryColor: club.secondaryColor || '',
     });
 });
 
