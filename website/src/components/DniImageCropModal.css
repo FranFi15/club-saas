@@ -4,36 +4,62 @@
   z-index: 1000;
   background: rgba(15, 23, 42, 0.72);
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: center;
-  padding: 1rem;
+  padding: max(0.5rem, env(safe-area-inset-top)) 0.65rem max(0.65rem, env(safe-area-inset-bottom));
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (min-width: 560px) {
+  .dni-crop-backdrop {
+    align-items: center;
+    padding: 1rem;
+  }
 }
 
 .dni-crop-sheet {
-  width: min(100%, 420px);
+  width: min(100%, 440px);
+  max-height: min(92dvh, 920px);
+  overflow: auto;
+  overscroll-behavior: contain;
   background: #fff;
-  border-radius: 12px;
-  padding: 1.25rem 1.15rem 1.15rem;
+  border-radius: 16px 16px 12px 12px;
+  padding: 1rem 0.95rem 1rem;
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+  display: flex;
+  flex-direction: column;
+}
+
+@media (min-width: 560px) {
+  .dni-crop-sheet {
+    border-radius: 12px;
+    padding: 1.25rem 1.15rem 1.15rem;
+  }
 }
 
 .dni-crop-title {
-  margin: 0 0 0.35rem;
-  font-size: 1.15rem;
+  margin: 0 0 0.3rem;
+  font-size: 1.1rem;
   font-weight: 700;
   color: #0f172a;
 }
 
 .dni-crop-hint {
-  margin: 0 0 1rem;
-  font-size: 0.88rem;
+  margin: 0 0 0.75rem;
+  font-size: 0.84rem;
   line-height: 1.4;
   color: #64748b;
 }
 
+.dni-crop-frame-host {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
 .dni-crop-frame {
   position: relative;
-  margin: 0 auto;
   overflow: hidden;
   background: #0f172a;
   border-radius: 8px;
@@ -42,6 +68,8 @@
   cursor: grab;
   display: grid;
   place-items: center;
+  max-width: 100%;
+  flex-shrink: 0;
 }
 
 .dni-crop-frame:active {
@@ -57,24 +85,28 @@
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  margin: 1rem 0;
+  margin: 0.85rem 0 0.75rem;
   color: #64748b;
   font-weight: 700;
+  flex-shrink: 0;
 }
 
 .dni-crop-zoom input[type='range'] {
   flex: 1;
   accent-color: #1a3a5c;
+  min-height: 28px;
 }
 
 .dni-crop-actions {
   display: flex;
   gap: 0.6rem;
+  flex-shrink: 0;
+  padding-bottom: env(safe-area-inset-bottom, 0);
 }
 
 .dni-crop-btn {
   flex: 1;
-  height: 44px;
+  height: 46px;
   border-radius: 8px;
   font-weight: 700;
   font-size: 0.92rem;

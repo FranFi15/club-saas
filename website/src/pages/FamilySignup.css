@@ -8,13 +8,21 @@
 }
 
 .fs-card {
-  width: min(100%, 720px);
+  width: min(100%, 960px);
   margin: 0 auto;
-  background: #fff;
+  background: rgba(255, 255, 255, 0.86);
   border: 2px solid var(--fs-secondary);
   border-radius: 8px;
   padding: 1.75rem 1.5rem 2rem;
   box-shadow: var(--shadow);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+@media (min-width: 900px) {
+  .fs-card {
+    padding: 2rem 2rem 2.25rem;
+  }
 }
 
 .fs-logo {

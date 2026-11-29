@@ -4,10 +4,18 @@ import './DniImageCropModal.css';
 /** Argentine ID-1 card ≈ 85.6 × 53.98 mm */
 export const DNI_ASPECT = [86, 54];
 
-const FRAME_W = 320;
+function dist(a, b) {
+  const dx = a.x - b.x;
+  const dy = a.y - b.y;
+  return Math.hypot(dx, dy);
+}
+
+function midpoint(a, b) {
+  return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+}
 
 /**
- * Pan + zoom crop for DNI photos (web). Exports a JPEG File.
+ * Pan + pinch/slider zoom crop for DNI photos (web). Exports a JPEG File.
  */
 export default function DniImageCropModal({
   open,
@@ -18,18 +26,25 @@ export default function DniImageCropModal({
   onConfirm,
 }) {
   const [imgSize, setImgSize] = useState({ w: 0, h: 0 });
+  const [frameW, setFrameW] = useState(280);
   const [scale, setScale] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const [exporting, setExporting] = useState(false);
-  const dragRef = useRef(null);
+  const frameHostRef = useRef(null);
+  const pointersRef = useRef(new Map());
+  const gestureRef = useRef(null);
+  const scaleRef = useRef(scale);
+  const offsetRef = useRef(offset);
+  scaleRef.current = scale;
+  offsetRef.current = offset;
 
   const frame = useMemo(() => {
     const [aw, ah] = aspect;
     const ratio = (aw > 0 && ah > 0 ? aw : 86) / (ah > 0 ? ah : 54);
-    const w = FRAME_W;
+    const w = frameW;
     const h = Math.round(w / ratio);
     return { w, h, ratio };
-  }, [aspect]);
+  }, [aspect, frameW]);
 
   const coverScale = useMemo(() => {
     if (!imgSize.w || !imgSize.h) return 1;
@@ -37,7 +52,29 @@ export default function DniImageCropModal({
   }, [imgSize, frame]);
 
   const minScale = coverScale;
-  const maxScale = coverScale * 4;
+  const maxScale = coverScale * 5;
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const measure = () => {
+      const host = frameHostRef.current;
+      const pad = 8;
+      const available = host?.clientWidth || Math.min(360, window.innerWidth - 40);
+      setFrameW(Math.max(220, Math.min(400, available - pad)));
+    };
+    measure();
+    window.addEventListener('resize', measure);
+    window.addEventListener('orientationchange', measure);
+    const ro = typeof ResizeObserver !== 'undefined' && frameHostRef.current
+      ? new ResizeObserver(measure)
+      : null;
+    if (ro && frameHostRef.current) ro.observe(frameHostRef.current);
+    return () => {
+      window.removeEventListener('resize', measure);
+      window.removeEventListener('orientationchange', measure);
+      ro?.disconnect();
+    };
+  }, [open]);
 
   useEffect(() => {
     if (!open || !imageUrl) return;
@@ -70,31 +107,110 @@ export default function DniImageCropModal({
     [imgSize, frame],
   );
 
+  const applyScale = useCallback(
+    (next, pivot) => {
+      const prev = scaleRef.current;
+      const s = Math.min(maxScale, Math.max(minScale, next));
+      const o = offsetRef.current;
+      let nx = o.x;
+      let ny = o.y;
+      if (pivot && prev > 0) {
+        // Keep the point under the fingers stable while zooming.
+        const factor = s / prev;
+        nx = pivot.x + (o.x - pivot.x) * factor;
+        ny = pivot.y + (o.y - pivot.y) * factor;
+      }
+      const clamped = clampOffset(nx, ny, s);
+      setScale(s);
+      setOffset(clamped);
+    },
+    [clampOffset, maxScale, minScale],
+  );
+
   const onScaleChange = (next) => {
-    const s = Math.min(maxScale, Math.max(minScale, Number(next)));
-    setScale(s);
-    setOffset((o) => clampOffset(o.x, o.y, s));
+    applyScale(Number(next), { x: 0, y: 0 });
+  };
+
+  const syncPointers = (e) => {
+    const map = pointersRef.current;
+    map.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    return map;
   };
 
   const onPointerDown = (e) => {
     e.currentTarget.setPointerCapture?.(e.pointerId);
-    dragRef.current = {
-      startX: e.clientX,
-      startY: e.clientY,
-      origX: offset.x,
-      origY: offset.y,
-    };
+    const map = syncPointers(e);
+    const pts = [...map.values()];
+    if (pts.length >= 2) {
+      gestureRef.current = {
+        mode: 'pinch',
+        startDist: dist(pts[0], pts[1]),
+        startScale: scaleRef.current,
+        startOffset: { ...offsetRef.current },
+        startMid: midpoint(pts[0], pts[1]),
+      };
+    } else {
+      gestureRef.current = {
+        mode: 'pan',
+        startX: e.clientX,
+        startY: e.clientY,
+        origX: offsetRef.current.x,
+        origY: offsetRef.current.y,
+      };
+    }
   };
 
   const onPointerMove = (e) => {
-    if (!dragRef.current) return;
-    const dx = e.clientX - dragRef.current.startX;
-    const dy = e.clientY - dragRef.current.startY;
-    setOffset(clampOffset(dragRef.current.origX + dx, dragRef.current.origY + dy, scale));
+    const map = syncPointers(e);
+    const g = gestureRef.current;
+    if (!g) return;
+
+    const pts = [...map.values()];
+    if (pts.length >= 2) {
+      const d = dist(pts[0], pts[1]);
+      const mid = midpoint(pts[0], pts[1]);
+      if (g.mode !== 'pinch') {
+        gestureRef.current = {
+          mode: 'pinch',
+          startDist: d,
+          startScale: scaleRef.current,
+          startOffset: { ...offsetRef.current },
+          startMid: mid,
+        };
+        return;
+      }
+      if (!g.startDist) return;
+      const frameEl = e.currentTarget.getBoundingClientRect();
+      const pivot = {
+        x: mid.x - (frameEl.left + frameEl.width / 2),
+        y: mid.y - (frameEl.top + frameEl.height / 2),
+      };
+      applyScale(g.startScale * (d / g.startDist), pivot);
+      return;
+    }
+
+    if (g.mode === 'pan') {
+      const dx = e.clientX - g.startX;
+      const dy = e.clientY - g.startY;
+      setOffset(clampOffset(g.origX + dx, g.origY + dy, scaleRef.current));
+    }
   };
 
-  const onPointerUp = () => {
-    dragRef.current = null;
+  const onPointerUp = (e) => {
+    pointersRef.current.delete(e.pointerId);
+    const pts = [...pointersRef.current.values()];
+    if (pts.length === 1) {
+      const p = pts[0];
+      gestureRef.current = {
+        mode: 'pan',
+        startX: p.x,
+        startY: p.y,
+        origX: offsetRef.current.x,
+        origY: offsetRef.current.y,
+      };
+    } else if (pts.length === 0) {
+      gestureRef.current = null;
+    }
   };
 
   const cropRectInImageSpace = () => {
@@ -156,37 +272,39 @@ export default function DniImageCropModal({
       <div className="dni-crop-sheet">
         <h2 className="dni-crop-title">{title}</h2>
         <p className="dni-crop-hint">
-          Encuadrá todo el documento. Arrastrá para mover · usá el zoom. Así el sistema puede leer
-          mejor tus datos.
+          Encuadrá todo el documento. Arrastrá para mover · pellizcá o usá el zoom. Así el sistema
+          puede leer mejor tus datos.
         </p>
 
-        <div
-          className="dni-crop-frame"
-          style={{ width: frame.w, height: frame.h }}
-          onPointerDown={onPointerDown}
-          onPointerMove={onPointerMove}
-          onPointerUp={onPointerUp}
-          onPointerCancel={onPointerUp}
-        >
-          {ready ? (
-            <img
-              src={imageUrl}
-              alt=""
-              draggable={false}
-              style={{
-                position: 'absolute',
-                width: imgSize.w * scale,
-                height: imgSize.h * scale,
-                left: (frame.w - imgSize.w * scale) / 2 + offset.x,
-                top: (frame.h - imgSize.h * scale) / 2 + offset.y,
-                maxWidth: 'none',
-                userSelect: 'none',
-                pointerEvents: 'none',
-              }}
-            />
-          ) : (
-            <span className="dni-crop-loading">Cargando…</span>
-          )}
+        <div className="dni-crop-frame-host" ref={frameHostRef}>
+          <div
+            className="dni-crop-frame"
+            style={{ width: frame.w, height: frame.h }}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
+            onPointerUp={onPointerUp}
+            onPointerCancel={onPointerUp}
+          >
+            {ready ? (
+              <img
+                src={imageUrl}
+                alt=""
+                draggable={false}
+                style={{
+                  position: 'absolute',
+                  width: imgSize.w * scale,
+                  height: imgSize.h * scale,
+                  left: (frame.w - imgSize.w * scale) / 2 + offset.x,
+                  top: (frame.h - imgSize.h * scale) / 2 + offset.y,
+                  maxWidth: 'none',
+                  userSelect: 'none',
+                  pointerEvents: 'none',
+                }}
+              />
+            ) : (
+              <span className="dni-crop-loading">Cargando…</span>
+            )}
+          </div>
         </div>
 
         <div className="dni-crop-zoom">
