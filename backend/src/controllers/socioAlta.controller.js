@@ -25,6 +25,7 @@ async function resolveClubBranding(req) {
         urlIdentifier: req.clubIdentifier || '',
         logoUrl: req.clubLogoUrl || '',
         primaryColor: req.clubPrimaryColor || '#150224',
+        secondaryColor: req.clubSecondaryColor || req.clubPrimaryColor || '#150224',
     };
 }
 

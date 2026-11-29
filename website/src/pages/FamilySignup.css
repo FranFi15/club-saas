@@ -1,9 +1,8 @@
 .fs-page {
+  --fs-primary: var(--primary, #150224);
+  --fs-secondary: var(--border, #cbd5e1);
   min-height: 100vh;
-  background:
-    radial-gradient(ellipse 80% 50% at 10% -10%, rgba(26, 58, 92, 0.12), transparent),
-    radial-gradient(ellipse 60% 40% at 100% 0%, rgba(16, 185, 129, 0.08), transparent),
-    #f8fafc;
+  background: var(--fs-primary);
   padding: 2rem 1.25rem 4rem;
 }
 
@@ -11,10 +10,18 @@
   width: min(100%, 720px);
   margin: 0 auto;
   background: #fff;
-  border: 1px solid var(--border);
+  border: 2px solid var(--fs-secondary);
   border-radius: 8px;
   padding: 1.75rem 1.5rem 2rem;
   box-shadow: var(--shadow);
+}
+
+.fs-logo {
+  display: block;
+  width: min(132px, 42%);
+  max-height: 96px;
+  object-fit: contain;
+  margin: 0 auto 1rem;
 }
 
 .fs-card--center {
@@ -28,7 +35,7 @@
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--primary);
+  color: var(--fs-primary);
 }
 
 .fs-title {
@@ -59,7 +66,7 @@
 .fs-section {
   margin-top: 1.5rem;
   padding-top: 1.25rem;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--fs-secondary);
 }
 
 .fs-section-title {
@@ -71,7 +78,7 @@
 .fs-slot-meta {
   margin: 0 0 0.9rem;
   font-size: 0.88rem;
-  color: var(--primary);
+  color: var(--fs-primary);
   font-weight: 600;
 }
 
@@ -103,7 +110,7 @@
 .fs-field input,
 .fs-field select {
   height: 44px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--fs-secondary);
   border-radius: 5px;
   padding: 0 0.75rem;
   font: inherit;
@@ -114,8 +121,8 @@
 
 .fs-field input:focus,
 .fs-field select:focus {
-  outline: 2px solid rgba(26, 58, 92, 0.25);
-  border-color: var(--primary);
+  outline: 2px solid rgba(255, 255, 255, 0.22);
+  border-color: var(--fs-secondary);
 }
 
 .fs-password-wrap {
@@ -137,7 +144,7 @@
   border: none;
   border-radius: 4px;
   background: transparent;
-  color: var(--primary);
+  color: var(--fs-primary);
   font: inherit;
   font-size: 0.8rem;
   font-weight: 700;
@@ -176,7 +183,7 @@
   display: grid;
   place-items: center;
   font-weight: 700;
-  color: var(--primary);
+  color: var(--fs-primary);
   font-size: 1.1rem;
 }
 
@@ -198,7 +205,7 @@
   height: 40px;
   padding: 0 0.9rem;
   border-radius: 5px;
-  background: var(--primary);
+  background: var(--fs-primary);
   color: #fff;
   font-weight: 700;
   font-size: 0.88rem;
@@ -208,8 +215,8 @@
 
 .fs-photo-btn--secondary {
   background: #fff;
-  color: var(--primary);
-  border: 1px solid var(--border);
+  color: var(--fs-primary);
+  border: 1px solid var(--fs-secondary);
 }
 
 .fs-photo-btn:disabled {
@@ -255,7 +262,7 @@
 }
 
 .fs-terms a {
-  color: var(--primary);
+  color: var(--fs-primary);
   text-decoration: underline;
 }
 
@@ -266,7 +273,7 @@
   width: 100%;
   height: 48px;
   border-radius: 5px;
-  background: var(--primary);
+  background: var(--fs-primary);
   color: #fff;
   font-weight: 700;
   font-size: 0.98rem;
@@ -278,7 +285,7 @@
 }
 
 .fs-btn:hover:not(:disabled) {
-  background: var(--primary-hover);
+  filter: brightness(0.95);
 }
 
 .fs-summary {

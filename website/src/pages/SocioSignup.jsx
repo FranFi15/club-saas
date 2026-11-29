@@ -182,6 +182,14 @@ export default function SocioSignup() {
   });
 
   const paidReturn = status === 'ok' || status === 'pendiente';
+  const clubBrand = config?.club || null;
+  const primaryColor = clubBrand?.primaryColor || '#150224';
+  const secondaryColor = clubBrand?.secondaryColor || primaryColor;
+  const logoUrl = clubBrand?.logoUrl || '';
+  const pageStyle = {
+    '--fs-primary': primaryColor,
+    '--fs-secondary': secondaryColor,
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -263,7 +271,7 @@ export default function SocioSignup() {
 
   if (loading) {
     return (
-      <div className="fs-page">
+      <div className="fs-page" style={pageStyle}>
         <div className="fs-card fs-card--center">
           <p className="fs-lead">Preparando tu inscripción…</p>
         </div>
@@ -273,8 +281,9 @@ export default function SocioSignup() {
 
   if (paidReturn) {
     return (
-      <div className="fs-page">
+      <div className="fs-page" style={pageStyle}>
         <div className="fs-card fs-card--center">
+          {logoUrl ? <img className="fs-logo" src={logoUrl} alt={clubNombre || club || 'Club'} /> : null}
           <p className="fs-eyebrow">{clubNombre || club}</p>
           <h1 className="fs-title">
             {status === 'ok' ? '¡Bienvenido al club!' : 'Estamos confirmando tu pago'}
@@ -301,8 +310,9 @@ export default function SocioSignup() {
 
   if (!config?.canSignup) {
     return (
-      <div className="fs-page">
+      <div className="fs-page" style={pageStyle}>
         <div className="fs-card fs-card--center">
+          {logoUrl ? <img className="fs-logo" src={logoUrl} alt={clubNombre || club || 'Club'} /> : null}
           <p className="fs-eyebrow">{clubNombre || club}</p>
           <h1 className="fs-title">Inscripción de socios</h1>
           <p className="fs-error">
@@ -317,8 +327,9 @@ export default function SocioSignup() {
   const fee = config.fee;
 
   return (
-    <div className="fs-page">
+    <div className="fs-page" style={pageStyle}>
       <div className="fs-card">
+        {logoUrl ? <img className="fs-logo" src={logoUrl} alt={clubNombre || club || 'Club'} /> : null}
         <p className="fs-eyebrow">Sumate a {clubNombre || 'tu club'}</p>
         <h1 className="fs-title">Bienvenido, hacete socio</h1>
         <p className="fs-lead">
