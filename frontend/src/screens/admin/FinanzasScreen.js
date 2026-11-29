@@ -870,11 +870,11 @@ export default function FinanzasScreen({ route }) {
             (delMes ? ` (${delMes} de este mes)` : '') +
             '. ¿Querés aplicarlo también a las cuotas?',
           {
-            showCancel: true,
+      showCancel: true,
             confirmText: 'Todas las abiertas',
             cancelText: 'Solo este mes',
             onConfirm: () => {
-              setAlertConfig((p) => ({ ...p, visible: false }));
+        setAlertConfig((p) => ({ ...p, visible: false }));
               applyDiscount(tutorId, 'all_open');
             },
             onCancel: () => {
@@ -896,8 +896,8 @@ export default function FinanzasScreen({ route }) {
   const syncAllFamilyDiscounts = async (applyOpenPayments = 'none') => {
     if (isSyncingDiscounts) return;
     setIsSyncingDiscounts(true);
-    try {
-      const h = await getHeaders();
+        try {
+          const h = await getHeaders();
       const r = await clubApi.post(
         '/financial/siblings/sync-discounts',
         { applyOpenPayments, mes, anio },
@@ -906,7 +906,7 @@ export default function FinanzasScreen({ route }) {
       if (r.data.needsOpenPaymentChoice) {
         const abiertas = r.data.cuotasAbiertasSinDto || 0;
         const delMes = r.data.cuotasMesSinDto || 0;
-        showAlert(
+          showAlert(
           'Cuotas anteriores',
           `Se actualizaron las familias. Hay ${abiertas} cuota(s) abierta(s) sin el descuento aplicado` +
             (delMes ? ` (${delMes} de este mes)` : '') +
@@ -930,9 +930,9 @@ export default function FinanzasScreen({ route }) {
       }
       showAlert('Listo', r.data.message || 'Descuentos aplicados.');
       fetchSiblingsFirstPage();
-    } catch (e) {
+        } catch (e) {
       showAlert('Error', e.response?.data?.message || 'No se pudieron aplicar los descuentos.');
-    } finally {
+        } finally {
       setIsSyncingDiscounts(false);
     }
   };
@@ -1135,7 +1135,7 @@ export default function FinanzasScreen({ route }) {
             { metodoPago: payMethod, notasAdmin: payNotes },
             { headers: h },
           );
-          showAlert('Éxito', 'Pago registrado correctamente.');
+      showAlert('Éxito', 'Pago registrado correctamente.');
         } else {
           const r = await clubApi.patch(
             '/financial/payments/pay-bulk',
@@ -1330,11 +1330,11 @@ export default function FinanzasScreen({ route }) {
       <View style={s.modalHeader}>
         <Text style={[s.modalTitle, { color: theme.text }]}>
           {paymentsToPay.length > 1 ? 'Registrar pagos' : 'Registrar Pago'}
-        </Text>
+          </Text>
         <TouchableOpacity onPress={closePayModal}>
           <Ionicons name="close" size={28} color={theme.icon} />
         </TouchableOpacity>
-      </View>
+        </View>
 
       <PaymentPaySummary
         title={bulkLabel || undefined}
@@ -1440,7 +1440,7 @@ export default function FinanzasScreen({ route }) {
         }
         rightAccessory={
           showAccionesMenu ? (
-            <TouchableOpacity
+          <TouchableOpacity
               style={financeHeader.iconBtn}
               onPress={openMoreMenu}
               accessibilityLabel="Más acciones"
@@ -1508,7 +1508,7 @@ export default function FinanzasScreen({ route }) {
               <View style={financeHeader.menuOverlay}>
                 <Pressable
                   style={financeHeader.menuBackdrop}
-                  onPress={() => {
+            onPress={() => {
                     // Always capture presses so they don't hit the ⋯ under the overlay;
                     // only dismiss after the arm delay (avoids open-click dismiss).
                     if (!moreBackdropArmed) return;
@@ -1534,7 +1534,7 @@ export default function FinanzasScreen({ route }) {
                       <Ionicons name="document-attach-outline" size={20} color={theme.text} />
                       <Text style={[financeHeader.menuItemTxt, { color: theme.text }]}>Revisión de comprobantes</Text>
                       <BadgeDot count={revisionBadge} />
-                    </TouchableOpacity>
+          </TouchableOpacity>
                   ) : null}
                   {canManageClubFinances && !showPlanesHeader ? (
                     <TouchableOpacity
@@ -1603,7 +1603,7 @@ export default function FinanzasScreen({ route }) {
                       <Text style={[financeHeader.menuItemTxt, { color: theme.text }]}>Avisar morosos</Text>
                     </TouchableOpacity>
                   ) : null}
-                </View>
+      </View>
               </View>
             );
 
@@ -1854,8 +1854,8 @@ export default function FinanzasScreen({ route }) {
         subtitle={selectSubtitle}
         payments={selectPaymentsList}
         getPaymentLabel={paymentSelectLabel}
-        theme={theme}
-        primaryColor={cc}
+          theme={theme}
+          primaryColor={cc}
         onConfirm={confirmSelectedPayments}
         onDismiss={handleNestedModalDismissed}
       />
@@ -1932,7 +1932,7 @@ export default function FinanzasScreen({ route }) {
         onRequestClose={closePayModal}
       >
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={{ flex: 1 }}>
-          <View style={s.modalOverlay}>
+        <View style={s.modalOverlay}>
             <SafeAreaView
               edges={['bottom']}
               style={[s.modalContent, { backgroundColor: theme.surface, maxHeight: '92%' }]}
@@ -1941,7 +1941,7 @@ export default function FinanzasScreen({ route }) {
                 {renderPayModalContent()}
               </ScrollView>
             </SafeAreaView>
-          </View>
+            </View>
         </KeyboardAvoidingView>
       </Modal>
 
@@ -1954,20 +1954,20 @@ export default function FinanzasScreen({ route }) {
       >
 
               <Text style={[s.label, { color: theme.textMuted }]}>Nombre</Text>
-              <TextInput
-                style={[s.input, { backgroundColor: theme.background, borderColor: theme.border, color: theme.text }]}
+            <TextInput
+              style={[s.input, { backgroundColor: theme.background, borderColor: theme.border, color: theme.text }]}
                 placeholder="Ej: Cuota deportiva U19"
-                placeholderTextColor={theme.textMuted}
+              placeholderTextColor={theme.textMuted}
                 value={planNombre}
                 onChangeText={setPlanNombre}
-              />
+            />
 
               <Text style={[s.label, { color: theme.textMuted }]}>Monto ($)</Text>
-              <TextInput
-                style={[s.input, { backgroundColor: theme.background, borderColor: theme.border, color: theme.text }]}
+            <TextInput
+              style={[s.input, { backgroundColor: theme.background, borderColor: theme.border, color: theme.text }]}
                 placeholder="Ej: 15000"
-                placeholderTextColor={theme.textMuted}
-                keyboardType="numeric"
+              placeholderTextColor={theme.textMuted}
+              keyboardType="numeric"
                 value={planMonto}
                 onChangeText={setPlanMonto}
               />
@@ -2001,16 +2001,16 @@ export default function FinanzasScreen({ route }) {
                 <Text style={{ color: theme.textMuted, fontWeight: '700', fontSize: 16, marginLeft: 10 }}>%</Text>
               </View>
 
-              <Text style={[s.label, { color: theme.textMuted }]}>Descripción</Text>
-              <TextInput
+            <Text style={[s.label, { color: theme.textMuted }]}>Descripción</Text>
+            <TextInput
                 style={[
                   s.input,
                   s.textArea,
                   { backgroundColor: theme.background, borderColor: theme.border, color: theme.text },
                 ]}
                 placeholder="Notas internas del plan"
-                placeholderTextColor={theme.textMuted}
-                multiline
+              placeholderTextColor={theme.textMuted}
+              multiline
                 value={planDescripcion}
                 onChangeText={setPlanDescripcion}
               />
@@ -2028,24 +2028,24 @@ export default function FinanzasScreen({ route }) {
                   <Text style={{ color: theme.text, fontWeight: '700' }}>Dar de baja por vencidas</Text>
                   <Text style={{ color: theme.textMuted, fontSize: 12, marginTop: 2 }}>
                     Si el socio acumula N cuotas deportivas vencidas de este tipo, pasa a inactivo.
-                  </Text>
-                </View>
+                </Text>
+              </View>
                 <Switch
                   value={planBajaActiva}
                   onValueChange={setPlanBajaActiva}
                   trackColor={{ true: cc }}
                 />
-              </View>
+            </View>
               {planBajaActiva ? (
                 <>
                   <Text style={[s.label, { color: theme.textMuted }]}>N° de vencidas para baja</Text>
-                  <TextInput
-                    style={[s.input, { backgroundColor: theme.background, borderColor: theme.border, color: theme.text }]}
+            <TextInput
+              style={[s.input, { backgroundColor: theme.background, borderColor: theme.border, color: theme.text }]}
                     keyboardType="number-pad"
                     value={planBajaN}
                     onChangeText={setPlanBajaN}
                     placeholder="3"
-                    placeholderTextColor={theme.textMuted}
+              placeholderTextColor={theme.textMuted}
                   />
                 </>
               ) : null}
@@ -2059,8 +2059,8 @@ export default function FinanzasScreen({ route }) {
                   <ButtonDotsLoader color={'#fff'} />
                 ) : (
                   <Text style={s.saveBtnTxt}>{editingPlan ? 'Guardar cambios' : 'Crear cuota deportiva'}</Text>
-                )}
-              </TouchableOpacity>
+              )}
+            </TouchableOpacity>
       </FormSheet>
 
       <BusyOverlay

@@ -221,7 +221,7 @@ export default function CoachSessionDetailScreen({ navigation, route }) {
       if (row.tipoPersona === 'staff') return;
       const id = row.usuario?._id || row.usuario;
       if (id) dorsals[String(id)] = String(row.dorsal || '').replace(/\D/g, '').slice(0, 3);
-    });
+      });
       athletes.forEach((a) => {
         const id = a._id;
       if (map[id] == null) map[id] = null;
