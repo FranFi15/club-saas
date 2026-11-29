@@ -7,8 +7,24 @@ import { fulfillSocioAltaById } from '../services/socioAltaFulfill.service.js';
 import { isClubMercadoPagoLinked } from '../services/mercadoPagoClub.service.js';
 import { normalizeDniDigits } from '../utils/dniPhotos.js';
 import { DEFAULT_CLUB_TIMEZONE } from '../utils/timeHelper.js';
+import { getTurnstilePublicConfig, verifyTurnstileToken } from '../utils/turnstile.js';
 
 const PENDING_TTL_MS = 48 * 60 * 60 * 1000;
+
+/** Silent reject for bots that fill hidden fields. */
+const isHoneypotTripped = (body = {}) => {
+    const bait = body.website ?? body.company ?? body.fax;
+    return typeof bait === 'string' && bait.trim().length > 0;
+};
+
+const assertCaptchaOrThrow = async (req, captchaToken) => {
+    const result = await verifyTurnstileToken(captchaToken, req.ip);
+    if (!result.ok) {
+        const err = new Error(result.error || 'Verificación anti-bot fallida.');
+        err.statusCode = 400;
+        throw err;
+    }
+};
 
 async function getOrCreateSettings(models) {
     const { ClubSettings } = models;
@@ -53,6 +69,7 @@ export const getPublicSocioAltaConfig = asyncHandler(async (req, res) => {
                   descripcion: fee.descripcion || '',
               }
             : null,
+        captcha: getTurnstilePublicConfig(),
         reasons: {
             disabled: !enabled,
             missingFee: enabled && !fee,
@@ -110,6 +127,20 @@ export const submitPublicSocioAlta = asyncHandler(async (req, res) => {
     }
 
     const body = req.body || {};
+
+    // Honeypot: pretend success so scrapers don't learn the real flow.
+    if (isHoneypotTripped(body)) {
+        return res.status(201).json({
+            pendingId: 'ok',
+            monto: 0,
+            idPreferencia: '',
+            linkDePago: '',
+            message: 'Datos validados. Continuá con el pago de la cuota social.',
+        });
+    }
+
+    await assertCaptchaOrThrow(req, body.captchaToken);
+
     const nombre = String(body.nombre || '').trim();
     const apellido = String(body.apellido || '').trim();
     const email = String(body.email || '').trim().toLowerCase();

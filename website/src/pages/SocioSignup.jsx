@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CLUB_API_URL, SUPER_API_URL, TERMS_URL, PRIVACY_URL, APP_URL } from '../api';
 import DniImageCropModal, { DNI_ASPECT } from '../components/DniImageCropModal';
+import Turnstile from '../components/Turnstile';
 import './FamilySignup.css';
 
 function queryParams() {
@@ -168,6 +169,9 @@ export default function SocioSignup() {
   const [config, setConfig] = useState(null);
   const [clubNombre, setClubNombre] = useState(club);
   const [acceptTerms, setAcceptTerms] = useState(false);
+  const [captchaToken, setCaptchaToken] = useState('');
+  const [captchaKey, setCaptchaKey] = useState(0);
+  const [honeypot, setHoneypot] = useState('');
   const [form, setForm] = useState({
     nombre: '',
     apellido: '',
@@ -227,6 +231,10 @@ export default function SocioSignup() {
 
   const setField = (key, value) => setForm((prev) => ({ ...prev, [key]: value }));
 
+  const captcha = config?.captcha || {};
+  const captchaRequired = !!captcha.required;
+  const captchaSiteKey = captcha.siteKey || '';
+
   const onSubmit = async (e) => {
     e.preventDefault();
     setError('');
@@ -246,6 +254,10 @@ export default function SocioSignup() {
       setError('Completá nombre, apellido, email, DNI y las dos fotos del documento.');
       return;
     }
+    if (captchaRequired && !captchaToken) {
+      setError('Completá la verificación anti-bot.');
+      return;
+    }
     setSubmitting(true);
     try {
       const data = await clubFetch('/socio-alta/public/submit', {
@@ -255,6 +267,8 @@ export default function SocioSignup() {
           ...form,
           dni: String(form.dni).replace(/\D/g, ''),
           fechaNacimiento: form.fechaNacimiento || undefined,
+          captchaToken: captchaToken || undefined,
+          website: honeypot,
         },
       });
       if (data.linkDePago) {
@@ -263,6 +277,8 @@ export default function SocioSignup() {
       }
       setError('No se recibió el link de pago. Contactá al club.');
     } catch (err) {
+      setCaptchaToken('');
+      setCaptchaKey((k) => k + 1);
       setError(err.message || 'No se pudo iniciar el alta.');
     } finally {
       setSubmitting(false);
@@ -442,6 +458,16 @@ export default function SocioSignup() {
             </div>
           </div>
 
+          <label className="fs-hp" aria-hidden="true">
+            <span>Website</span>
+            <input
+              tabIndex={-1}
+              autoComplete="off"
+              value={honeypot}
+              onChange={(e) => setHoneypot(e.target.value)}
+            />
+          </label>
+
           <label className="fs-terms">
             <input
               type="checkbox"
@@ -461,7 +487,20 @@ export default function SocioSignup() {
             </span>
           </label>
 
-          <button className="fs-btn" type="submit" disabled={submitting}>
+          {captchaSiteKey ? (
+            <Turnstile
+              key={captchaKey}
+              siteKey={captchaSiteKey}
+              onToken={setCaptchaToken}
+              onExpire={() => setCaptchaToken('')}
+            />
+          ) : null}
+
+          <button
+            className="fs-btn"
+            type="submit"
+            disabled={submitting || (captchaRequired && !captchaToken)}
+          >
             {submitting
               ? 'Validando tu DNI y preparando el pago…'
               : `Asociarme`}

@@ -4,6 +4,7 @@
   min-height: 100vh;
   background: var(--fs-primary);
   padding: 2rem 1.25rem 4rem;
+  font-family: 'Mona Sans', Roboto, system-ui, sans-serif;
 }
 
 .fs-card {
@@ -40,7 +41,7 @@
 
 .fs-title {
   margin: 0 0 0.5rem;
-  font-family: 'Fraunces', Georgia, serif;
+  font-family: 'Mona Sans', Roboto, system-ui, sans-serif;
   font-size: clamp(1.6rem, 4vw, 2.1rem);
   font-weight: 600;
   color: var(--text);
@@ -305,4 +306,20 @@
   color: var(--text-muted);
   font-size: 0.82rem;
   line-height: 1.35;
+}
+
+.fs-turnstile {
+  display: flex;
+  justify-content: center;
+  margin: 1rem 0 0.35rem;
+  min-height: 65px;
+}
+
+.fs-hp {
+  position: absolute;
+  left: -10000px;
+  top: auto;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
 }
