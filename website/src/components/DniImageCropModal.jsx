@@ -234,7 +234,8 @@ export default function DniImageCropModal({
     setExporting(true);
     try {
       const { sx, sy, sw, sh } = cropRectInImageSpace();
-      const outW = 1600;
+      // Higher res helps OCR on phone crops (glare / small digits).
+      const outW = 2000;
       const outH = Math.max(1, Math.round(outW / frame.ratio));
       const img = await new Promise((resolve, reject) => {
         const el = new Image();
@@ -245,15 +246,17 @@ export default function DniImageCropModal({
       const canvas = document.createElement('canvas');
       canvas.width = outW;
       canvas.height = outH;
-      const ctx = canvas.getContext('2d');
-      ctx.fillStyle = '#000';
+      const ctx = canvas.getContext('2d', { alpha: false });
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.fillStyle = '#fff';
       ctx.fillRect(0, 0, outW, outH);
       ctx.drawImage(img, sx, sy, sw, sh, 0, 0, outW, outH);
       const blob = await new Promise((resolve, reject) => {
         canvas.toBlob(
           (b) => (b ? resolve(b) : reject(new Error('No se pudo recortar.'))),
           'image/jpeg',
-          0.92,
+          0.95,
         );
       });
       const file = new File([blob], `dni-${Date.now()}.jpg`, { type: 'image/jpeg' });
