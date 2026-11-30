@@ -155,12 +155,6 @@ function DniPhotoField({ label, value, club, onChange, cropTitle }) {
   );
 }
 
-function formatMoney(n) {
-  const v = Number(n);
-  if (!Number.isFinite(v)) return '—';
-  return v.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
-
 export default function SocioSignup() {
   const { club, status } = useMemo(() => queryParams(), []);
   const [loading, setLoading] = useState(true);
@@ -340,24 +334,15 @@ export default function SocioSignup() {
     );
   }
 
-  const fee = config.fee;
-
   return (
     <div className="fs-page" style={pageStyle}>
       <div className="fs-card">
         {logoUrl ? <img className="fs-logo" src={logoUrl} alt={clubNombre || club || 'Club'} /> : null}
-        <p className="fs-eyebrow">Sumate a {clubNombre || 'tu club'}</p>
-        <h1 className="fs-title">Bienvenido, hacete socio</h1>
+        <h1 className="fs-title">¡Sumate a la familia de {clubNombre || 'tu club'}!</h1>
         <p className="fs-lead">
-          En unos minutos vas a formar parte de {clubNombre || 'el club'}. Completá tus datos,
-          subí fotos claras de tu DNI y pagá la primera cuota social
-          {fee ? (
-            <>
-              {' '}
-              (<strong>{fee.nombre}</strong>: ${formatMoney(fee.monto)})
-            </>
-          ) : null}
-          . Al confirmarse el pago te llega un email con tu acceso a la app.
+          Estás a un paso de asociarte. Solo tenés que completar tus datos personales, adjuntar
+          fotos de tu DNI y abonar la primera cuota. Apenas se acredite el pago, vas a recibir un
+          correo con tus datos de acceso para empezar a usar la app.
         </p>
 
         {error ? <p className="fs-error">{error}</p> : null}
