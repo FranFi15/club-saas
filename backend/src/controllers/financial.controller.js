@@ -1429,7 +1429,7 @@ const approveTransferReviewBatch = asyncHandler(async (req, res) => {
         payment.origenPago = 'admin';
         await payment.save();
         await notifyPaymentRegistered(req, payment);
-        voidPaymentReceipt(req.models, payment._id, req.clubIdentifier);
+        queuePaymentReceipt(req.models, payment._id, req.clubIdentifier);
         await maybeCreditOnTimeCuota(req.models, payment, {
             prevEstado,
             createdBy: req.user._id,
@@ -1590,7 +1590,7 @@ const registerManualPayment = asyncHandler(async (req, res) => {
     await updatedPayment.populate('plan', 'nombre');
 
     await notifyPaymentRegistered(req, updatedPayment);
-    voidPaymentReceipt(req.models, updatedPayment._id, req.clubIdentifier);
+    queuePaymentReceipt(req.models, updatedPayment._id, req.clubIdentifier);
     await maybeCreditOnTimeCuota(req.models, updatedPayment, {
         prevEstado,
         createdBy: req.user._id,
@@ -1638,7 +1638,7 @@ const registerBulkManualPayment = asyncHandler(async (req, res) => {
         if (notasAdmin) payment.notasAdmin = notasAdmin;
         await payment.save();
         total += payment.montoFinal || 0;
-        voidPaymentReceipt(req.models, payment._id, req.clubIdentifier);
+        queuePaymentReceipt(req.models, payment._id, req.clubIdentifier);
         await maybeCreditOnTimeCuota(req.models, payment, {
             prevEstado,
             createdBy: req.user._id,
