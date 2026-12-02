@@ -1,6 +1,6 @@
 // src/navigation/AppNavigator.js
-import React, { useContext, useMemo } from 'react';
-import { View, StyleSheet } from 'react-native';
+import React, { useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { Platform, View, StyleSheet } from 'react-native';
 import ClubSpinLoader from '../components/ClubSpinLoader';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
@@ -31,6 +31,12 @@ import PasswordResetDeepLinkHandler from '../components/PasswordResetDeepLinkHan
 import { ClubContext } from '../context/ClubContext';
 import { ThemeContext } from '../context/ThemeContext';
 import { buildNavigationTheme } from './buildNavigationTheme';
+import { getToken } from '../utils/storage';
+import {
+  loadNavigationState,
+  saveNavigationState,
+  navigationStateMatchesBoot,
+} from './navigationPersistence';
 
 const Stack = createNativeStackNavigator();
 
@@ -41,8 +47,44 @@ export default function AppNavigator() {
     () => buildNavigationTheme(theme, isDarkMode),
     [theme, isDarkMode],
   );
+  const [navReady, setNavReady] = useState(Platform.OS !== 'web');
+  const [initialNavState, setInitialNavState] = useState(undefined);
 
-  if (!clubHydrated || !sessionHydrated) {
+  useEffect(() => {
+    if (!clubHydrated || !sessionHydrated) return undefined;
+    if (Platform.OS !== 'web') {
+      setNavReady(true);
+      return undefined;
+    }
+
+    let cancelled = false;
+    (async () => {
+      const rol = await getToken('userRol');
+      const saved = await loadNavigationState(clubData?.urlIdentifier, rol);
+      const route = bootRoute || (clubData?.urlIdentifier ? 'Login' : 'WorkspaceSearch');
+      if (!cancelled) {
+        setInitialNavState(navigationStateMatchesBoot(saved, route) ? saved : undefined);
+        setNavReady(true);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [clubHydrated, sessionHydrated, bootRoute, clubData?.urlIdentifier]);
+
+  const onNavStateChange = useCallback(
+    (state) => {
+      if (Platform.OS !== 'web' || !state) return;
+      (async () => {
+        const rol = await getToken('userRol');
+        await saveNavigationState(clubData?.urlIdentifier, rol, state);
+      })();
+    },
+    [clubData?.urlIdentifier],
+  );
+
+  if (!clubHydrated || !sessionHydrated || !navReady) {
     return (
       <View style={styles.boot}>
         <ClubSpinLoader size={64} />
@@ -54,7 +96,12 @@ export default function AppNavigator() {
     bootRoute || (clubData?.urlIdentifier ? 'Login' : 'WorkspaceSearch');
 
   return (
-    <NavigationContainer ref={navigationRef} theme={navigationTheme}>
+    <NavigationContainer
+      ref={navigationRef}
+      theme={navigationTheme}
+      initialState={initialNavState}
+      onStateChange={onNavStateChange}
+    >
       <PushNotificationHandler />
       <PushNotificationPrompt />
       <MercadoPagoDeepLinkHandler />

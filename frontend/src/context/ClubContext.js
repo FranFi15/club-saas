@@ -14,6 +14,7 @@ import { needsTermsAcceptance } from '../constants/legal';
 import { navigationRef } from '../navigation/navigationRef';
 import { clearAllScreenCache } from '../hooks/useCachedFocusLoad';
 import { getStoredUserRoles } from '../utils/roleSession';
+import { clearNavigationState } from '../navigation/navigationPersistence';
 
 export { CLUB_WORKSPACE_KEY };
 
@@ -42,6 +43,7 @@ export const ClubProvider = ({ children }) => {
 
   const clearSession = useCallback(async () => {
     clearAllScreenCache();
+    await clearNavigationState();
     await clearAuthSession();
     setMemberSessionRol(null);
     setSessionActive(false);
