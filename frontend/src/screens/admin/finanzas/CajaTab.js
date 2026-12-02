@@ -12,7 +12,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { clubApi } from '../../../utils/api';
 import { readScreenCache, useCachedFocusLoad } from '../../../hooks/useCachedFocusLoad';
 import DesignCard from '../../../components/DesignCard';
-import { MN, fmtMoney } from './finanzasConstants';
+import { MN, fmtMoney, metodoPagoLabel, metodoPagoIcon } from './finanzasConstants';
 import { finanzasStyles as s } from './finanzasStyles';
 
 const EMPTY = {
@@ -30,6 +30,8 @@ const EMPTY = {
     sponsors: { esperado: 0, cobrado: 0 },
     alquileres: { facturado: 0, cobrado: 0 },
     eventos: { cobrado: 0, ordenes: 0 },
+    porMetodo: [],
+    porVendedor: [],
     totalCobrado: 0,
     totalFacturado: 0,
   },
@@ -68,6 +70,8 @@ function normalizeCaja(res) {
       sponsors: { ...EMPTY.ingresos.sponsors, ...(res?.ingresos?.sponsors || {}) },
       alquileres: { ...EMPTY.ingresos.alquileres, ...(res?.ingresos?.alquileres || {}) },
       eventos: { ...EMPTY.ingresos.eventos, ...(res?.ingresos?.eventos || {}) },
+      porMetodo: Array.isArray(res?.ingresos?.porMetodo) ? res.ingresos.porMetodo : [],
+      porVendedor: Array.isArray(res?.ingresos?.porVendedor) ? res.ingresos.porVendedor : [],
     },
     egresos: {
       nomina: { ...EMPTY.egresos.nomina, ...(res?.egresos?.nomina || {}) },
@@ -139,6 +143,10 @@ export default function CajaTab({
 
   const { ingresos, egresos, resultado } = data;
   const resultadoPositive = (resultado || 0) >= 0;
+  const metodosVisibles = (ingresos.porMetodo || []).filter(
+    (row) => row.metodo !== 'otro' || (Number(row.total) || 0) > 0
+  );
+  const vendedores = ingresos.porVendedor || [];
 
   if (loading && !readScreenCache(cacheKey)) {
     return <ClubSpinLoader size={56} style={{ marginTop: 48 }} />;
@@ -245,24 +253,22 @@ export default function CajaTab({
                 secondary={`Fact. ${fmtMoney(ingresos.cuotas?.porTipo?.social?.facturado)} · Pend. ${fmtMoney(ingresos.cuotas?.porTipo?.social?.pendiente)}`}
               />
             </>
+          ) : (ingresos.cuotas?.porCategoria || []).length === 0 ? (
+            <Text style={{ color: theme.textMuted, paddingVertical: 10, fontSize: 13 }}>
+              Sin desglose por categoría en este período.
+            </Text>
           ) : (
-            (ingresos.cuotas?.porCategoria || []).length === 0 ? (
-              <Text style={{ color: theme.textMuted, paddingVertical: 10, fontSize: 13 }}>
-                Sin desglose por categoría en este período.
-              </Text>
-            ) : (
-              (ingresos.cuotas?.porCategoria || []).map((row) => (
-                <Row
-                  key={row.categoriaId || row.categoriaNombre}
-                  label={row.categoriaNombre || 'Sin categoría'}
-                  icon="pricetag-outline"
-                  colorMarca={cc}
-                  theme={theme}
-                  primary={fmtMoney(row.cobrado)}
-                  secondary={`Fact. ${fmtMoney(row.facturado)} · Pend. ${fmtMoney(row.pendiente)}`}
-                />
-              ))
-            )
+            (ingresos.cuotas?.porCategoria || []).map((row) => (
+              <Row
+                key={row.categoriaId || row.categoriaNombre}
+                label={row.categoriaNombre || 'Sin categoría'}
+                icon="pricetag-outline"
+                colorMarca={cc}
+                theme={theme}
+                primary={fmtMoney(row.cobrado)}
+                secondary={`Fact. ${fmtMoney(row.facturado)} · Pend. ${fmtMoney(row.pendiente)}`}
+              />
+            ))
           )}
           <Row
             label="Sponsors"
@@ -294,6 +300,59 @@ export default function CajaTab({
               {fmtMoney(ingresos.totalCobrado)}
             </Text>
           </View>
+        </View>
+      </DesignCard>
+
+      <Text style={[styles.sectionHead, { color: theme.text }]}>Por medio de pago</Text>
+      <DesignCard style={{ marginBottom: 16 }} theme={theme} isDarkMode={isDarkMode} accent={cc}>
+        <View style={styles.sectionBody}>
+          {metodosVisibles.map((row) => (
+            <Row
+              key={row.metodo}
+              label={metodoPagoLabel(row.metodo) || row.metodo}
+              icon={metodoPagoIcon(row.metodo)}
+              colorMarca={cc}
+              theme={theme}
+              primary={fmtMoney(row.total)}
+              secondary={[
+                row.cuotas ? `Cuotas ${fmtMoney(row.cuotas)}` : null,
+                row.eventos ? `Tickets ${fmtMoney(row.eventos)}` : null,
+                row.alquileres ? `Alquileres ${fmtMoney(row.alquileres)}` : null,
+                row.sponsors ? `Sponsors ${fmtMoney(row.sponsors)}` : null,
+              ]
+                .filter(Boolean)
+                .join(' · ') || 'Sin movimientos'}
+            />
+          ))}
+        </View>
+      </DesignCard>
+
+      <Text style={[styles.sectionHead, { color: theme.text }]}>Por vendedor</Text>
+      <DesignCard style={{ marginBottom: 16 }} theme={theme} isDarkMode={isDarkMode} accent={cc}>
+        <View style={styles.sectionBody}>
+          {vendedores.length === 0 ? (
+            <Text style={{ color: theme.textMuted, paddingVertical: 12, paddingHorizontal: 10, fontSize: 13 }}>
+              Nadie registró cobros de mesa en este período (cuotas, tickets o alquileres).
+            </Text>
+          ) : (
+            vendedores.map((row) => (
+              <Row
+                key={row.userId}
+                label={row.nombre || 'Usuario'}
+                icon="person-outline"
+                colorMarca={cc}
+                theme={theme}
+                primary={fmtMoney(row.total)}
+                secondary={[
+                  row.cuotas ? `Cuotas ${fmtMoney(row.cuotas)}` : null,
+                  row.eventos ? `Tickets ${fmtMoney(row.eventos)}` : null,
+                  row.alquileres ? `Alquileres ${fmtMoney(row.alquileres)}` : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              />
+            ))
+          )}
         </View>
       </DesignCard>
 
@@ -365,8 +424,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginRight: 10,
   },
-  rowLabel: { fontSize: 15, fontWeight: '600' },
-  rowRight: { alignItems: 'flex-end', maxWidth: '48%' },
+  rowLabel: { fontSize: 15, fontWeight: '600', flexShrink: 1 },
+  rowRight: { alignItems: 'flex-end', maxWidth: '52%' },
   rowPrimary: { fontSize: 15, fontWeight: '800' },
   rowSecondary: { fontSize: 11, marginTop: 2, textAlign: 'right' },
   totalRow: {

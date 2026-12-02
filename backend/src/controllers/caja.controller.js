@@ -28,13 +28,52 @@ function round2(n) {
     return Math.round((Number(n) || 0) * 100) / 100;
 }
 
+function emptyMetodoBucket() {
+    return { total: 0, cuotas: 0, sponsors: 0, eventos: 0, alquileres: 0 };
+}
+
+/** Normalize mixed enums (tickets use mercadopago, cuotas use mercado_pago). */
+function normalizeMetodoKey(raw, origenPago) {
+    const v = String(raw || '')
+        .trim()
+        .toLowerCase()
+        .replace(/\s+/g, '_');
+    if (v === 'mercadopago' || v === 'mercado_pago') return 'mercado_pago';
+    if (v === 'efectivo' || v === 'transferencia' || v === 'otro') return v;
+    if (String(origenPago || '') === 'mercado_pago') return 'mercado_pago';
+    if (String(origenPago || '') === 'admin') return 'efectivo';
+    return 'otro';
+}
+
+function addMetodo(porMetodo, key, moduleKey, amount) {
+    const k = key || 'otro';
+    if (!porMetodo[k]) porMetodo[k] = emptyMetodoBucket();
+    const n = Number(amount) || 0;
+    porMetodo[k][moduleKey] = round2((porMetodo[k][moduleKey] || 0) + n);
+    porMetodo[k].total = round2((porMetodo[k].total || 0) + n);
+}
+
+function displayName(u) {
+    if (!u) return 'Sin nombre';
+    const full = [u.nombre, u.apellido].filter(Boolean).join(' ').trim();
+    return full || u.email || 'Sin nombre';
+}
+
 /**
  * Resumen de caja del período (mes/año) con las mismas reglas de cada módulo.
  * @route GET /api/financial/caja?mes=&anio=
  */
 const getCaja = asyncHandler(async (req, res) => {
-    const { Payment, SponsorPayment, Rental, ClubEvent, EventTicketOrder, PayrollEntry, Bill, Category } =
-        req.models;
+    const {
+        Payment,
+        SponsorPayment,
+        Rental,
+        ClubEvent,
+        EventTicketOrder,
+        PayrollEntry,
+        Bill,
+        User,
+    } = req.models;
 
     const { mes, anio } = parsePeriod(req.query.mes, req.query.anio);
     const { from, to } = monthDateRange(mes, anio);
@@ -45,6 +84,14 @@ const getCaja = asyncHandler(async (req, res) => {
     const becaPlanIds = await getBecaPlanIds(req.models);
     const becaExclude = excludeBecaPaymentsFilter(becaPlanIds);
     const paymentMatch = becaExclude ? { $and: [{ mes, anio }, becaExclude] } : { mes, anio };
+    const paidPaymentMatch = becaExclude
+        ? { $and: [{ mes, anio, estado: 'pagado' }, becaExclude] }
+        : { mes, anio, estado: 'pagado' };
+
+    const rentalMatch = {
+        estadoReserva: { $ne: 'cancelada' },
+        fecha: { $gte: from, $lt: to },
+    };
 
     const [
         cuotasRows,
@@ -53,6 +100,11 @@ const getCaja = asyncHandler(async (req, res) => {
         eventIds,
         nominaRows,
         gastosRows,
+        cuotasPorMetodo,
+        sponsorsPorMetodo,
+        cuotasPorVendedor,
+        alquileresPorOrigen,
+        alquileresPorVendedor,
     ] = await Promise.all([
         Payment.aggregate([
             { $match: paymentMatch },
@@ -83,12 +135,7 @@ const getCaja = asyncHandler(async (req, res) => {
             },
         ]),
         Rental.aggregate([
-            {
-                $match: {
-                    estadoReserva: { $ne: 'cancelada' },
-                    fecha: { $gte: from, $lt: to },
-                },
-            },
+            { $match: rentalMatch },
             {
                 $group: {
                     _id: null,
@@ -121,29 +168,117 @@ const getCaja = asyncHandler(async (req, res) => {
                 },
             },
         ]),
+        Payment.aggregate([
+            { $match: paidPaymentMatch },
+            {
+                $group: {
+                    _id: { $ifNull: ['$metodoPago', 'otro'] },
+                    total: { $sum: { $ifNull: ['$montoFinal', 0] } },
+                },
+            },
+        ]),
+        SponsorPayment.aggregate([
+            { $match: { mes, anio, estado: 'pagado' } },
+            {
+                $group: {
+                    _id: { $ifNull: ['$metodoPago', 'otro'] },
+                    total: { $sum: { $ifNull: ['$monto', 0] } },
+                },
+            },
+        ]),
+        Payment.aggregate([
+            { $match: { ...paidPaymentMatch, registradoPor: { $ne: null } } },
+            {
+                $group: {
+                    _id: '$registradoPor',
+                    cuotas: { $sum: { $ifNull: ['$montoFinal', 0] } },
+                },
+            },
+        ]),
+        Rental.aggregate([
+            { $match: rentalMatch },
+            { $unwind: '$historialPagos' },
+            {
+                $group: {
+                    _id: {
+                        origen: { $ifNull: ['$historialPagos.origenPago', 'admin'] },
+                    },
+                    total: { $sum: { $ifNull: ['$historialPagos.monto', 0] } },
+                },
+            },
+        ]),
+        Rental.aggregate([
+            { $match: rentalMatch },
+            { $unwind: '$historialPagos' },
+            { $match: { 'historialPagos.registradoPor': { $ne: null } } },
+            {
+                $group: {
+                    _id: '$historialPagos.registradoPor',
+                    alquileres: { $sum: { $ifNull: ['$historialPagos.monto', 0] } },
+                },
+            },
+        ]),
     ]);
 
     const ids = (eventIds || []).map((e) => e._id);
     let eventosCobrado = 0;
     let eventosOrdenes = 0;
+    let eventosPorMetodo = [];
+    let eventosPorVendedor = [];
     if (ids.length) {
-        const [eventosAgg] = await EventTicketOrder.aggregate([
-            {
-                $match: {
-                    evento: { $in: ids },
-                    estado: { $in: ['pagada', 'gratis'] },
+        const [eventosAgg, eventosMetodoAgg, eventosVendedorAgg] = await Promise.all([
+            EventTicketOrder.aggregate([
+                {
+                    $match: {
+                        evento: { $in: ids },
+                        estado: { $in: ['pagada', 'gratis'] },
+                    },
                 },
-            },
-            {
-                $group: {
-                    _id: null,
-                    cobrado: { $sum: { $ifNull: ['$montoTotal', 0] } },
-                    ordenes: { $sum: 1 },
+                {
+                    $group: {
+                        _id: null,
+                        cobrado: { $sum: { $ifNull: ['$montoTotal', 0] } },
+                        ordenes: { $sum: 1 },
+                    },
                 },
-            },
+            ]),
+            EventTicketOrder.aggregate([
+                {
+                    $match: {
+                        evento: { $in: ids },
+                        estado: { $in: ['pagada', 'gratis'] },
+                    },
+                },
+                {
+                    $group: {
+                        _id: {
+                            medio: { $ifNull: ['$medioPago', ''] },
+                            origen: { $ifNull: ['$origenPago', null] },
+                        },
+                        total: { $sum: { $ifNull: ['$montoTotal', 0] } },
+                    },
+                },
+            ]),
+            EventTicketOrder.aggregate([
+                {
+                    $match: {
+                        evento: { $in: ids },
+                        estado: { $in: ['pagada', 'gratis'] },
+                        registradoPor: { $ne: null },
+                    },
+                },
+                {
+                    $group: {
+                        _id: '$registradoPor',
+                        eventos: { $sum: { $ifNull: ['$montoTotal', 0] } },
+                    },
+                },
+            ]),
         ]);
-        eventosCobrado = eventosAgg?.cobrado || 0;
-        eventosOrdenes = eventosAgg?.ordenes || 0;
+        eventosCobrado = eventosAgg[0]?.cobrado || 0;
+        eventosOrdenes = eventosAgg[0]?.ordenes || 0;
+        eventosPorMetodo = eventosMetodoAgg || [];
+        eventosPorVendedor = eventosVendedorAgg || [];
     }
 
     const catIds = [...new Set(cuotasRows.map((r) => r._id?.categoria).filter(Boolean).map(String))];
@@ -192,13 +327,78 @@ const getCaja = asyncHandler(async (req, res) => {
     const gastosPendiente = round2(gastosRows[0]?.pendiente);
 
     const totalCobrado = round2(
-        cuotasCobrado + sponsorsCobrado + alquileresCobrado + eventosCobradoR
+        cuotasCobrado + sponsorsCobrado + alquileresCobrado + eventosCobradoR,
     );
     const totalFacturado = round2(
-        cuotasFacturado + sponsorsEsperado + alquileresFacturado + eventosCobradoR
+        cuotasFacturado + sponsorsEsperado + alquileresFacturado + eventosCobradoR,
     );
     const egresosTotal = round2(nominaTotal + gastosTotal);
     const resultado = round2(totalCobrado - egresosTotal);
+
+    // --- Por medio de pago ---
+    const porMetodoMap = {
+        efectivo: emptyMetodoBucket(),
+        transferencia: emptyMetodoBucket(),
+        mercado_pago: emptyMetodoBucket(),
+        otro: emptyMetodoBucket(),
+    };
+    for (const row of cuotasPorMetodo) {
+        addMetodo(porMetodoMap, normalizeMetodoKey(row._id), 'cuotas', row.total);
+    }
+    for (const row of sponsorsPorMetodo) {
+        addMetodo(porMetodoMap, normalizeMetodoKey(row._id), 'sponsors', row.total);
+    }
+    for (const row of eventosPorMetodo) {
+        addMetodo(
+            porMetodoMap,
+            normalizeMetodoKey(row._id?.medio, row._id?.origen),
+            'eventos',
+            row.total,
+        );
+    }
+    for (const row of alquileresPorOrigen) {
+        addMetodo(
+            porMetodoMap,
+            normalizeMetodoKey('', row._id?.origen),
+            'alquileres',
+            row.total,
+        );
+    }
+    const porMetodo = ['efectivo', 'transferencia', 'mercado_pago', 'otro'].map((key) => ({
+        metodo: key,
+        ...porMetodoMap[key],
+    }));
+
+    // --- Por vendedor (staff que registró) ---
+    const sellerMap = new Map();
+    const bumpSeller = (id, field, amount) => {
+        if (!id) return;
+        const key = String(id);
+        if (!sellerMap.has(key)) {
+            sellerMap.set(key, { userId: key, cuotas: 0, eventos: 0, alquileres: 0, total: 0 });
+        }
+        const row = sellerMap.get(key);
+        const n = Number(amount) || 0;
+        row[field] = round2(row[field] + n);
+        row.total = round2(row.total + n);
+    };
+    for (const row of cuotasPorVendedor) bumpSeller(row._id, 'cuotas', row.cuotas);
+    for (const row of eventosPorVendedor) bumpSeller(row._id, 'eventos', row.eventos);
+    for (const row of alquileresPorVendedor) bumpSeller(row._id, 'alquileres', row.alquileres);
+
+    const sellerIds = [...sellerMap.keys()];
+    const sellerUsers = sellerIds.length
+        ? await User.find({ _id: { $in: sellerIds } })
+              .select('nombre apellido email')
+              .lean()
+        : [];
+    const sellerName = new Map(sellerUsers.map((u) => [String(u._id), displayName(u)]));
+    const porVendedor = [...sellerMap.values()]
+        .map((row) => ({
+            ...row,
+            nombre: sellerName.get(row.userId) || 'Usuario',
+        }))
+        .sort((a, b) => b.total - a.total || a.nombre.localeCompare(b.nombre, 'es'));
 
     res.json({
         mes,
@@ -223,6 +423,8 @@ const getCaja = asyncHandler(async (req, res) => {
                 cobrado: eventosCobradoR,
                 ordenes: eventosOrdenes,
             },
+            porMetodo,
+            porVendedor,
             totalCobrado,
             totalFacturado,
         },
