@@ -1,105 +1,99 @@
-import React, { useContext, useEffect, useRef, useState } from 'react';
-import { View, Text, StyleSheet, Platform } from 'react-native';
+import React, { useContext, useRef, useState } from 'react';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { ClubContext } from '../../context/ClubContext';
 import { ThemeContext } from '../../context/ThemeContext';
 import ClubSpinLoader from '../../components/ClubSpinLoader';
-import {
-  pickComprobanteAsset,
-  uploadFileToClub,
-  waitAfterSystemPicker,
-  waitForUiIdle,
-} from '../../utils/uploadMedia';
+import ButtonDotsLoader from '../../components/ButtonDotsLoader';
+import { pickComprobanteAsset, waitAfterSystemPicker } from '../../utils/uploadMedia';
+import { resolveTransferProofPick } from '../../utils/transferProofPickBridge';
 
 /**
- * Full-screen (non-Modal) photo pick + upload for transfer proofs.
- * Opening ImagePicker from an RN Modal on iOS causes a second gallery + crash;
- * this screen exists so the system picker never shares a presentation stack with a Modal.
+ * Full-screen (non-Modal) photo pick for transfer proofs.
+ * User taps once here — gallery is never opened from an RN Modal.
+ * Result goes back through the bridge + goBack(); upload happens on payments.
  */
-export default function TransferProofPickScreen({ navigation, route }) {
+export default function TransferProofPickScreen({ navigation }) {
   const { clubData } = useContext(ClubContext);
   const { theme } = useContext(ThemeContext);
-  const returnRoute = route.params?.returnRoute || 'MemberPayments';
-  const startedRef = useRef(false);
-  const [status, setStatus] = useState('prepare'); // prepare | pick | upload | done
+  const colorMarca = clubData?.primaryColor || '#3b82f6';
+  const finishedRef = useRef(false);
+  const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    if (startedRef.current) return;
-    startedRef.current = true;
-    let cancelled = false;
+  const finish = (result) => {
+    if (finishedRef.current) return;
+    finishedRef.current = true;
+    resolveTransferProofPick(result);
+    if (navigation.canGoBack()) navigation.goBack();
+  };
 
-    const finish = (params) => {
-      if (cancelled) return;
-      setStatus('done');
-      navigation.navigate({
-        name: returnRoute,
-        params: {
-          transferProofAt: Date.now(),
-          ...params,
-        },
-        merge: true,
-      });
-    };
+  const onCancel = () => {
+    if (busy) return;
+    finish({ canceled: true });
+  };
 
-    (async () => {
-      try {
-        // Let the pay Modal finish dismissing and this screen finish mounting.
-        await waitForUiIdle(Platform.OS === 'ios' ? 700 : 350);
-        if (cancelled) return;
-
-        setStatus('pick');
-        const picked = await pickComprobanteAsset();
-        await waitAfterSystemPicker();
-        if (cancelled) return;
-
-        if (!picked) {
-          finish({ transferProofCanceled: true });
-          return;
-        }
-
-        setStatus('upload');
-        try {
-          const { url } = await uploadFileToClub(clubData, picked.uri, picked.filename, picked.mime, {
-            webFile: picked.webFile,
-          });
-          finish({
-            transferProofUrl: url,
-            transferProofLocalUri: picked.uri,
-          });
-        } catch (uploadErr) {
-          // Keep the chosen photo so the user can retry send without opening the gallery again.
-          finish({
-            transferProofLocalUri: picked.uri,
-            transferProofError: uploadErr.message || 'No se pudo subir la imagen.',
-          });
-        }
-      } catch (e) {
-        finish({
-          transferProofError: e.message || 'No se pudo subir la imagen.',
-        });
+  const onPick = async () => {
+    if (busy || finishedRef.current) return;
+    setBusy(true);
+    try {
+      const picked = await pickComprobanteAsset();
+      await waitAfterSystemPicker();
+      if (!picked) {
+        // User dismissed the gallery — stay on this screen so they can retry or cancel.
+        setBusy(false);
+        return;
       }
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [clubData, navigation, returnRoute]);
-
-  const label =
-    status === 'upload'
-      ? 'Subiendo comprobante…'
-      : status === 'pick'
-        ? 'Elegí la foto del comprobante'
-        : 'Preparando…';
+      finish({
+        uri: picked.uri,
+        filename: picked.filename,
+        mime: picked.mime,
+        webFile: picked.webFile,
+      });
+    } catch (e) {
+      finish({
+        canceled: false,
+        error: e.message || 'No se pudo seleccionar la imagen.',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: theme.background }]} edges={['top', 'bottom']}>
       <View style={styles.center}>
-        <ClubSpinLoader size={56} />
-        <Text style={[styles.label, { color: theme.text }]}>{label}</Text>
+        <Ionicons name="image-outline" size={42} color={colorMarca} />
+        <Text style={[styles.title, { color: theme.text }]}>Comprobante</Text>
         <Text style={[styles.hint, { color: theme.textMuted }]}>
-          No cierres la app mientras se adjunta el comprobante.
+          Elegí una foto clara de la transferencia. Después volvés al pago para enviarla.
         </Text>
+
+        <TouchableOpacity
+          style={[styles.pickBtn, { backgroundColor: colorMarca, opacity: busy ? 0.75 : 1 }]}
+          onPress={onPick}
+          disabled={busy}
+        >
+          {busy ? (
+            <ButtonDotsLoader color="#fff" />
+          ) : (
+            <>
+              <Ionicons name="images-outline" size={20} color="#fff" />
+              <Text style={styles.pickTxt}>Elegir foto</Text>
+            </>
+          )}
+        </TouchableOpacity>
+
+        <TouchableOpacity style={styles.cancelBtn} onPress={onCancel} disabled={busy} hitSlop={12}>
+          <Text style={[styles.cancelTxt, { color: theme.textMuted }]}>Cancelar</Text>
+        </TouchableOpacity>
+
+        {busy ? (
+          <View style={styles.busyRow}>
+            <ClubSpinLoader size={36} />
+            <Text style={[styles.busyTxt, { color: theme.textMuted }]}>Abrí la galería…</Text>
+          </View>
+        ) : null}
       </View>
     </SafeAreaView>
   );
@@ -112,8 +106,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 32,
-    gap: 14,
+    gap: 12,
   },
-  label: { fontSize: 16, fontWeight: '700', textAlign: 'center' },
-  hint: { fontSize: 13, lineHeight: 18, textAlign: 'center' },
+  title: { fontSize: 20, fontWeight: '800', textAlign: 'center', marginTop: 4 },
+  hint: { fontSize: 14, lineHeight: 20, textAlign: 'center', marginBottom: 8 },
+  pickBtn: {
+    marginTop: 8,
+    minWidth: 220,
+    height: 50,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexDirection: 'row',
+    gap: 8,
+    paddingHorizontal: 20,
+  },
+  pickTxt: { color: '#fff', fontWeight: '800', fontSize: 16 },
+  cancelBtn: { paddingVertical: 12, paddingHorizontal: 16 },
+  cancelTxt: { fontSize: 15, fontWeight: '600' },
+  busyRow: { alignItems: 'center', gap: 8, marginTop: 16 },
+  busyTxt: { fontSize: 13 },
 });

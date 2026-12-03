@@ -1,6 +1,5 @@
 import React, { useCallback, useContext, useState, useMemo, useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, RefreshControl, StatusBar, Linking, SectionList, AppState, ScrollView } from 'react-native';
-import { useFocusEffect, useRoute } from '@react-navigation/native';
 import ClubSpinLoader from '../../components/ClubSpinLoader';
 import ButtonDotsLoader from '../../components/ButtonDotsLoader';
 import { runAfterIosModalDismiss } from '../../utils/iosModalChain';
@@ -22,6 +21,8 @@ import MemberPayFlowModal from '../../components/MemberPayFlowModal';
 import { subscribeMercadoPagoDeepLinks } from '../../utils/mpDeepLinks';
 import DesignCard from '../../components/DesignCard';
 import { formatUserName } from '../../utils/listSort';
+import { armTransferProofPick } from '../../utils/transferProofPickBridge';
+import { uploadFileToClub } from '../../utils/uploadMedia';
 
 const MESES = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -37,7 +38,6 @@ const ESTADO_LABEL = {
 };
 
 export default function MemberPaymentsScreen({ navigation }) {
-  const route = useRoute();
   const { clubData } = useContext(ClubContext);
   const { theme, isDarkMode } = useContext(ThemeContext);
   const {
@@ -247,10 +247,10 @@ export default function MemberPaymentsScreen({ navigation }) {
   };
 
   /**
-   * Leave the RN Modal entirely and pick on a stack screen.
-   * ImagePicker + Modal on iOS re-opens the gallery (ghost tap) and crashes.
+   * Leave the RN Modal, pick on a stack screen, then reopen with the photo.
+   * Upload runs here after goBack() so the user is never stuck on the loading screen.
    */
-  const pickTransferProofOutsideModal = useCallback(() => {
+  const pickTransferProofOutsideModal = useCallback(async () => {
     if (pickingProofRef.current || payFlowUploading) return;
     if (Date.now() < pickBlockedUntilRef.current) return;
     pickingProofRef.current = true;
@@ -259,89 +259,62 @@ export default function MemberPaymentsScreen({ navigation }) {
     setPayFlowUploadError('');
     setPayFlowOpen(false);
 
+    const resultPromise = armTransferProofPick();
     runAfterIosModalDismiss(() => {
-      navigation.navigate('TransferProofPick', {
-        returnRoute: route.name,
-      });
-    });
-  }, [navigation, route.name, payFlowUploading]);
-
-  // Result from TransferProofPickScreen (no Modal was visible while picking).
-  useEffect(() => {
-    const params = route.params || {};
-    const {
-      transferProofAt,
-      transferProofUrl,
-      transferProofLocalUri,
-      transferProofError,
-      transferProofCanceled,
-    } = params;
-    if (!transferProofAt) return;
-
-    navigation.setParams({
-      transferProofAt: undefined,
-      transferProofUrl: undefined,
-      transferProofLocalUri: undefined,
-      transferProofError: undefined,
-      transferProofCanceled: undefined,
+      navigation.navigate('TransferProofPick');
     });
 
-    pickingProofRef.current = false;
+    let result;
+    try {
+      result = await resultPromise;
+    } catch {
+      result = { canceled: true };
+    }
+
     pickBlockedUntilRef.current = Date.now() + 1500;
     setPayFlowPicking(false);
-    setPayFlowUploading(false);
     setPayFlowForceTransfer(true);
 
-    if (transferProofUrl || transferProofLocalUri) {
-      setPayFlowProofUrl(transferProofUrl || transferProofLocalUri);
-      if (transferProofError) {
-        setPayFlowUploadError(transferProofError);
+    if (!result || result.canceled || result.error || !result.uri) {
+      pickingProofRef.current = false;
+      if (result?.error) {
+        setPayFlowUploadError(result.error);
         setAlertConfig({
           visible: true,
           title: 'Error',
-          message: transferProofError,
+          message: result.error,
           onConfirm: () => setAlertConfig((p) => ({ ...p, visible: false })),
         });
-      } else {
-        setPayFlowUploadError('');
       }
-    } else if (transferProofError) {
-      setPayFlowUploadError(transferProofError);
+      setTimeout(() => setPayFlowOpen(true), 350);
+      return;
+    }
+
+    // Show the chosen photo immediately, then upload in place.
+    setPayFlowProofUrl(result.uri);
+    setPayFlowUploading(true);
+    setTimeout(() => setPayFlowOpen(true), 350);
+
+    try {
+      const { url } = await uploadFileToClub(clubData, result.uri, result.filename, result.mime, {
+        webFile: result.webFile,
+      });
+      setPayFlowProofUrl(url);
+      setPayFlowUploadError('');
+    } catch (e) {
+      const message = e.message || 'No se pudo subir la imagen.';
+      setPayFlowUploadError(message);
       setAlertConfig({
         visible: true,
         title: 'Error',
-        message: transferProofError,
+        message,
         onConfirm: () => setAlertConfig((p) => ({ ...p, visible: false })),
       });
+    } finally {
+      setPayFlowUploading(false);
+      pickingProofRef.current = false;
     }
-
-    // Delay modal reopen so the returning navigation + any leftover touch cannot
-    // hit "Elegir foto" and launch a second gallery.
-    const t = setTimeout(() => setPayFlowOpen(true), 450);
-    return () => clearTimeout(t);
-  }, [
-    route.params?.transferProofAt,
-    route.params?.transferProofUrl,
-    route.params?.transferProofLocalUri,
-    route.params?.transferProofError,
-    route.params?.transferProofCanceled,
-    navigation,
-  ]);
-
-  // If the user leaves TransferProofPick without a result, restore the pay sheet.
-  useFocusEffect(
-    useCallback(() => {
-      if (!pickingProofRef.current) return undefined;
-      const t = setTimeout(() => {
-        if (!pickingProofRef.current || route.params?.transferProofAt) return;
-        pickingProofRef.current = false;
-        setPayFlowPicking(false);
-        setPayFlowForceTransfer(true);
-        setPayFlowOpen(true);
-      }, 400);
-      return () => clearTimeout(t);
-    }, [route.params?.transferProofAt]),
-  );
+  }, [navigation, clubData, payFlowUploading]);
 
   const payPaymentsWithMp = async (paymentsToPay) => {
     const payable = (paymentsToPay || []).filter((p) => ['pendiente', 'vencido'].includes(p.estado));
