@@ -1,5 +1,5 @@
 import React, { useCallback, useContext, useState, useMemo, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, RefreshControl, StatusBar, Linking, SectionList, AppState, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, RefreshControl, StatusBar, Linking, SectionList, AppState, ScrollView, Platform } from 'react-native';
 import ClubSpinLoader from '../../components/ClubSpinLoader';
 import ButtonDotsLoader from '../../components/ButtonDotsLoader';
 import { runAfterIosModalDismiss } from '../../utils/iosModalChain';
@@ -22,7 +22,7 @@ import { subscribeMercadoPagoDeepLinks } from '../../utils/mpDeepLinks';
 import DesignCard from '../../components/DesignCard';
 import { formatUserName } from '../../utils/listSort';
 import { armTransferProofPick } from '../../utils/transferProofPickBridge';
-import { uploadFileToClub } from '../../utils/uploadMedia';
+import { uploadFileToClub, waitForUiIdle } from '../../utils/uploadMedia';
 
 const MESES = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -257,12 +257,13 @@ export default function MemberPaymentsScreen({ navigation }) {
     setPayFlowForceTransfer(true);
     setPayFlowPicking(true);
     setPayFlowUploadError('');
+    // Unmount the pay Modal completely before opening Photos (TestFlight crash fix).
     setPayFlowOpen(false);
 
     const resultPromise = armTransferProofPick();
     runAfterIosModalDismiss(() => {
       navigation.navigate('TransferProofPick');
-    });
+    }, Platform.OS === 'ios' ? 900 : 120);
 
     let result;
     try {
@@ -270,6 +271,9 @@ export default function MemberPaymentsScreen({ navigation }) {
     } catch {
       result = { canceled: true };
     }
+
+    // Bridge now resolves after goBack has settled; wait a beat more before Modal.
+    await waitForUiIdle(Platform.OS === 'ios' ? 450 : 200);
 
     pickBlockedUntilRef.current = Date.now() + 1500;
     setPayFlowPicking(false);
@@ -286,14 +290,14 @@ export default function MemberPaymentsScreen({ navigation }) {
           onConfirm: () => setAlertConfig((p) => ({ ...p, visible: false })),
         });
       }
-      setTimeout(() => setPayFlowOpen(true), 350);
+      setPayFlowOpen(true);
       return;
     }
 
     // Show the chosen photo immediately, then upload in place.
     setPayFlowProofUrl(result.uri);
     setPayFlowUploading(true);
-    setTimeout(() => setPayFlowOpen(true), 350);
+    setPayFlowOpen(true);
 
     try {
       const { url } = await uploadFileToClub(clubData, result.uri, result.filename, result.mime, {
@@ -812,42 +816,45 @@ export default function MemberPaymentsScreen({ navigation }) {
         />
       ) : null}
 
-      <MemberPayFlowModal
-        visible={payFlowOpen}
-        onClose={() => {
-          if (pickingProofRef.current || payFlowPicking || payFlowUploading) return;
-          setPayFlowOpen(false);
-          setPendingPayPayments([]);
-          setPayFlowProofUrl('');
-          setPayFlowUploadError('');
-          setPayFlowUploading(false);
-          setPayFlowPicking(false);
-          setPayFlowForceTransfer(false);
-        }}
-        mercadoPagoReady={mercadoPagoReady}
-        datosTransferencia={datosTransferencia}
-        onSelectMercadoPago={startMercadoPagoFromPending}
-        payments={pendingPayPayments}
-        clubData={clubData}
-        theme={theme}
-        primaryColor={colorMarca}
-        getLineLabel={mpPaymentLabel}
-        onRequestPickProof={pickTransferProofOutsideModal}
-        proofUrl={payFlowProofUrl}
-        uploading={payFlowUploading}
-        uploadError={payFlowUploadError}
-        preferTransferStep={payFlowForceTransfer}
-        onSuccess={() => {
-          showAlert(
-            'Enviado',
-            'El comprobante quedó en revisión. Te avisaremos cuando el club confirme el pago.',
-          );
-          setPayFlowProofUrl('');
-          reload({ background: true });
-          badges?.refresh?.();
-        }}
-        onError={showAlert}
-      />
+      {/* Unmount while picking so no RN Modal VC exists under UIImagePicker (TestFlight). */}
+      {!payFlowPicking ? (
+        <MemberPayFlowModal
+          visible={payFlowOpen}
+          onClose={() => {
+            if (pickingProofRef.current || payFlowPicking || payFlowUploading) return;
+            setPayFlowOpen(false);
+            setPendingPayPayments([]);
+            setPayFlowProofUrl('');
+            setPayFlowUploadError('');
+            setPayFlowUploading(false);
+            setPayFlowPicking(false);
+            setPayFlowForceTransfer(false);
+          }}
+          mercadoPagoReady={mercadoPagoReady}
+          datosTransferencia={datosTransferencia}
+          onSelectMercadoPago={startMercadoPagoFromPending}
+          payments={pendingPayPayments}
+          clubData={clubData}
+          theme={theme}
+          primaryColor={colorMarca}
+          getLineLabel={mpPaymentLabel}
+          onRequestPickProof={pickTransferProofOutsideModal}
+          proofUrl={payFlowProofUrl}
+          uploading={payFlowUploading}
+          uploadError={payFlowUploadError}
+          preferTransferStep={payFlowForceTransfer}
+          onSuccess={() => {
+            showAlert(
+              'Enviado',
+              'El comprobante quedó en revisión. Te avisaremos cuando el club confirme el pago.',
+            );
+            setPayFlowProofUrl('');
+            reload({ background: true });
+            badges?.refresh?.();
+          }}
+          onError={showAlert}
+        />
+      ) : null}
 
       {!payFlowOpen && (payFlowPicking || payFlowUploading) ? (
         <View style={styles.pickOverlay} pointerEvents="auto">

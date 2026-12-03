@@ -82,9 +82,6 @@ export async function launchImageLibraryAfterModalHide(extraOptions = {}) {
     quality: 0.7,
     exif: false,
     ...iosCompatiblePhotoOptions(),
-    ...(Platform.OS === 'ios' && ImagePicker.UIImagePickerPresentationStyle
-      ? { presentationStyle: ImagePicker.UIImagePickerPresentationStyle.FULL_SCREEN }
-      : null),
     ...extraOptions,
   });
 }
@@ -105,15 +102,14 @@ export async function pickComprobanteAsset() {
       throw new Error('Necesitamos acceso a tus fotos para subir el comprobante.');
     }
 
+    // Avoid FULL_SCREEN presentation — it is a common release-only crash source
+    // when the picker is opened right after an RN Modal / stack transition.
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
       allowsEditing: false,
       quality: 0.7,
       exif: false,
       ...iosCompatiblePhotoOptions(),
-      ...(Platform.OS === 'ios' && ImagePicker.UIImagePickerPresentationStyle
-        ? { presentationStyle: ImagePicker.UIImagePickerPresentationStyle.FULL_SCREEN }
-        : null),
     });
     if (result.canceled || !result.assets?.[0]) return null;
     const asset = result.assets[0];

@@ -1,6 +1,7 @@
-import React, { useContext, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useContext, useRef, useState } from 'react';
 import { View, Text, StyleSheet, Platform } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect } from '@react-navigation/native';
 import { ThemeContext } from '../../context/ThemeContext';
 import ClubSpinLoader from '../../components/ClubSpinLoader';
 import {
@@ -11,71 +12,78 @@ import {
 import { resolveTransferProofPick } from '../../utils/transferProofPickBridge';
 
 /**
- * Transient screen: opens the gallery once (never from an RN Modal), then goBack().
- * No second "Elegir foto" tap — the payments modal button already did that.
+ * Transient screen: opens the gallery once after focus settles, then goBack().
+ * Critical for TestFlight: resolve the bridge ONLY after goBack has settled,
+ * otherwise the pay Modal remounts while UIImagePicker is still tearing down (native crash).
  */
 export default function TransferProofPickScreen({ navigation }) {
   const { theme } = useContext(ThemeContext);
   const finishedRef = useRef(false);
   const [phase, setPhase] = useState('prepare'); // prepare | gallery
 
-  const finish = (result) => {
-    if (finishedRef.current) return;
-    finishedRef.current = true;
-    resolveTransferProofPick(result);
-    if (navigation.canGoBack()) navigation.goBack();
-  };
+  useFocusEffect(
+    useCallback(() => {
+      let alive = true;
+      finishedRef.current = false;
+      setPhase('prepare');
 
-  // If the user leaves this screen without a result, unblock payments.
-  useEffect(() => {
-    const unsub = navigation.addListener('beforeRemove', () => {
-      if (!finishedRef.current) {
+      const finish = async (result) => {
+        if (finishedRef.current) return;
         finishedRef.current = true;
-        resolveTransferProofPick({ canceled: true });
-      }
-    });
-    return unsub;
-  }, [navigation]);
 
-  useEffect(() => {
-    let alive = true;
-
-    (async () => {
-      // Wait for the pay Modal + this transition to settle. If Strict Mode
-      // remounts, the first run aborts here and only the live mount opens Photos.
-      await waitForUiIdle(Platform.OS === 'ios' ? 700 : 350);
-      if (!alive || finishedRef.current) return;
-
-      setPhase('gallery');
-      try {
-        const picked = await pickComprobanteAsset();
-        await waitAfterSystemPicker();
-        if (finishedRef.current) return;
-
-        if (!picked) {
-          finish({ canceled: true });
-          return;
+        // Leave this screen before waking MemberPayments — opening an RN Modal while
+        // the system picker is still dismissing crashes release iOS builds.
+        if (navigation.canGoBack()) {
+          navigation.goBack();
         }
+        await waitForUiIdle(Platform.OS === 'ios' ? 700 : 280);
+        resolveTransferProofPick(result);
+      };
 
-        finish({
-          uri: picked.uri,
-          filename: picked.filename,
-          mime: picked.mime,
-          webFile: picked.webFile,
-        });
-      } catch (e) {
-        if (finishedRef.current) return;
-        finish({
-          canceled: false,
-          error: e.message || 'No se pudo seleccionar la imagen.',
-        });
-      }
-    })();
+      const unsubRemove = navigation.addListener('beforeRemove', () => {
+        if (!finishedRef.current) {
+          finishedRef.current = true;
+          resolveTransferProofPick({ canceled: true });
+        }
+      });
 
-    return () => {
-      alive = false;
-    };
-  }, [navigation]);
+      (async () => {
+        // Release builds need a longer settle than Expo Go after Modal dismiss + push.
+        await waitForUiIdle(Platform.OS === 'ios' ? 1100 : 450);
+        if (!alive || finishedRef.current) return;
+
+        setPhase('gallery');
+        try {
+          const picked = await pickComprobanteAsset();
+          await waitAfterSystemPicker();
+          if (!alive || finishedRef.current) return;
+
+          if (!picked) {
+            await finish({ canceled: true });
+            return;
+          }
+
+          await finish({
+            uri: picked.uri,
+            filename: picked.filename,
+            mime: picked.mime,
+            webFile: picked.webFile,
+          });
+        } catch (e) {
+          if (!alive || finishedRef.current) return;
+          await finish({
+            canceled: false,
+            error: e.message || 'No se pudo seleccionar la imagen.',
+          });
+        }
+      })();
+
+      return () => {
+        alive = false;
+        unsubRemove();
+      };
+    }, [navigation]),
+  );
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: theme.background }]} edges={['top', 'bottom']}>

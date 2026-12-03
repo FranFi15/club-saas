@@ -18,7 +18,7 @@ export default ({ config }) => ({
   name: 'Hermes Club App',
   slug: 'hermes-club-app',
   scheme: 'clubapp',
-  version: config.version || '1.0.30',
+  version: config.version || '1.0.31',
   runtimeVersion: config.runtimeVersion || { policy: 'appVersion' },
   updates: {
     ...(config.updates || {}),
@@ -29,7 +29,7 @@ export default ({ config }) => ({
   ios: {
     ...config.ios,
     bundleIdentifier: IOS_BUNDLE_ID,
-    buildNumber: config.ios?.buildNumber || '33',
+    buildNumber: config.ios?.buildNumber || '34',
     associatedDomains: [`applinks:${APP_WEB_HOST}`],
     infoPlist: {
       ...config.ios?.infoPlist,
@@ -57,7 +57,7 @@ export default ({ config }) => ({
   android: {
     ...config.android,
     package: ANDROID_PACKAGE,
-    versionCode: config.android?.versionCode || 38,
+    versionCode: config.android?.versionCode || 39,
     intentFilters: [
       {
         action: 'VIEW',
