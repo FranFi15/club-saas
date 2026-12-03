@@ -713,7 +713,11 @@ export default function MemberPaymentsScreen({ navigation }) {
           subtitle={
             filterIsAll
               ? 'Marcá solo las que querés abonar ahora'
-              : `Pendientes de ${filteredHijo?.nombre || 'este atleta'}`
+              : `Pendientes de ${
+                  filteredPayee?.isSelf
+                    ? 'tu cuota social'
+                    : formatUserName(filteredPayee) || 'este usuario'
+                }`
           }
           payments={scopedImpagas}
           getPaymentLabel={mpPaymentLabel}

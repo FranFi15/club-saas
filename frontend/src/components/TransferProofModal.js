@@ -1,12 +1,16 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, TouchableOpacity, Modal, StyleSheet, Image, ScrollView, Platform } from 'react-native';
-import ClubSpinLoader from './ClubSpinLoader';
+import { View, Text, TouchableOpacity, Modal, StyleSheet, Image, ScrollView } from 'react-native';
 import ButtonDotsLoader from './ButtonDotsLoader';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { clubApi } from '../utils/api';
 import { clubHeaders } from '../screens/athlete/athleteApi';
-import { uploadFileToClub, pickWebFile, imageFromPickerAsset, iosCompatiblePhotoOptions } from '../utils/uploadMedia';
+import {
+  uploadFileToClub,
+  pickWebFile,
+  imageFromPickerAsset,
+  launchImageLibraryAfterModalHide,
+} from '../utils/uploadMedia';
 import PaymentPaySummary from './PaymentPaySummary';
 
 export default function TransferProofModal({
@@ -26,6 +30,7 @@ export default function TransferProofModal({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [uploadError, setUploadError] = useState('');
   const activePaymentsRef = useRef([]);
+  const pickingRef = useRef(false);
 
   useEffect(() => {
     if (visible && payments?.length) {
@@ -39,15 +44,18 @@ export default function TransferProofModal({
     setSubmitting(false);
     setPickerOpen(false);
     setUploadError('');
+    pickingRef.current = false;
     activePaymentsRef.current = [];
   };
 
   const handleClose = () => {
+    if (pickingRef.current) return;
     reset();
     onClose?.();
   };
 
   const pickProof = async () => {
+    if (pickingRef.current || uploading || submitting) return;
     setUploadError('');
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== 'granted') {
@@ -55,30 +63,22 @@ export default function TransferProofModal({
       return;
     }
 
-    // En iOS el picker no abre bien encima de un Modal; lo ocultamos un momento.
-    if (Platform.OS === 'ios') {
-      setPickerOpen(true);
-      await new Promise((resolve) => setTimeout(resolve, 280));
-    }
+    // Hide RN Modal before opening the system picker — overlapping modals crash on iOS/Android.
+    pickingRef.current = true;
+    setPickerOpen(true);
 
     let result;
     try {
-      result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        allowsEditing: false,
-        quality: 0.85,
-        ...iosCompatiblePhotoOptions(),
-        ...(Platform.OS === 'ios' && ImagePicker.UIImagePickerPresentationStyle
-          ? { presentationStyle: ImagePicker.UIImagePickerPresentationStyle.FULL_SCREEN }
-          : {}),
-      });
+      result = await launchImageLibraryAfterModalHide();
+    } catch (e) {
+      onError?.('Error', e.message || 'No se pudo abrir la galería.');
+      return;
     } finally {
-      if (Platform.OS === 'ios') {
-        setPickerOpen(false);
-      }
+      pickingRef.current = false;
+      setPickerOpen(false);
     }
 
-    if (result.canceled || !result.assets?.[0]) return;
+    if (result?.canceled || !result?.assets?.[0]) return;
 
     setUploading(true);
     try {

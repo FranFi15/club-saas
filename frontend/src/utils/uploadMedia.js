@@ -16,6 +16,32 @@ export function iosCompatiblePhotoOptions() {
   return mode ? { preferredAssetRepresentationMode: mode } : {};
 }
 
+function delay(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/**
+ * Launch the gallery picker after a React Native Modal has been hidden.
+ * Opening ImagePicker while another Modal is still presented commonly crashes
+ * or freezes on iOS/Android (especially when switching to Photos / Files).
+ */
+export async function launchImageLibraryAfterModalHide(extraOptions = {}) {
+  // Wait for the RN Modal dismiss animation / view hierarchy to settle.
+  await delay(Platform.OS === 'ios' ? 350 : 200);
+
+  return ImagePicker.launchImageLibraryAsync({
+    mediaTypes: ['images'],
+    allowsEditing: false,
+    quality: 0.7,
+    exif: false,
+    ...iosCompatiblePhotoOptions(),
+    ...(Platform.OS === 'ios' && ImagePicker.UIImagePickerPresentationStyle
+      ? { presentationStyle: ImagePicker.UIImagePickerPresentationStyle.FULL_SCREEN }
+      : null),
+    ...extraOptions,
+  });
+}
+
 function toFileUri(uri) {
   if (!uri) return uri;
   if (uri.startsWith('file://') || uri.startsWith('content://') || uri.startsWith('ph://')) return uri;

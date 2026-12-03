@@ -16,7 +16,9 @@
     "submit:android": "npx eas-cli submit --platform android --profile internal --latest",
     "submit:android:production": "npx eas-cli submit --platform android --profile production --latest",
     "submit:ios": "npx eas-cli submit --platform ios --profile production --latest",
-    "submit:mobile": "npx eas-cli submit --platform all --profile production --latest"
+    "submit:mobile": "npx eas-cli submit --platform all --profile production --latest",
+    "update:production": "npx eas-cli update --channel production --environment production",
+    "update:preview": "npx eas-cli update --channel preview"
   },
   "dependencies": {
     "@expo/metro-runtime": "~58.0.17",
@@ -49,6 +51,7 @@
     "expo-splash-screen": "~58.0.15",
     "expo-status-bar": "~58.0.5",
     "expo-system-ui": "~58.0.7",
+    "expo-updates": "~58.0.23",
     "expo-video": "~58.0.14",
     "hoist-non-react-statics": "^3.3.2",
     "lodash.debounce": "^4.0.8",

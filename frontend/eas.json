@@ -7,6 +7,7 @@
     "development": {
       "developmentClient": true,
       "distribution": "internal",
+      "channel": "development",
       "env": {
         "EXPO_PUBLIC_APP_URL": "https://app.hermesclubapp.com",
         "EXPO_PUBLIC_CLUB_API_URL": "https://club-backend-t1qz.onrender.com/api",
@@ -16,6 +17,7 @@
     },
     "preview": {
       "distribution": "internal",
+      "channel": "preview",
       "android": {
         "buildType": "apk"
       },
@@ -28,6 +30,7 @@
     },
     "production": {
       "autoIncrement": false,
+      "channel": "production",
       "android": {
         "buildType": "app-bundle"
       },
@@ -56,6 +59,17 @@
         "releaseStatus": "draft",
         "serviceAccountKeyPath": "./google-play-service-account.json"
       }
+    }
+  },
+  "update": {
+    "production": {
+      "channel": "production"
+    },
+    "preview": {
+      "channel": "preview"
+    },
+    "development": {
+      "channel": "development"
     }
   }
 }

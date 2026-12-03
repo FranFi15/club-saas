@@ -1,12 +1,16 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, TouchableOpacity, Modal, StyleSheet, Image, ScrollView, Platform } from 'react-native';
-import ClubSpinLoader from './ClubSpinLoader';
 import ButtonDotsLoader from './ButtonDotsLoader';
 import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { clubApi } from '../utils/api';
 import { clubHeaders } from '../screens/athlete/athleteApi';
-import { uploadFileToClub, pickWebFile, imageFromPickerAsset, iosCompatiblePhotoOptions } from '../utils/uploadMedia';
+import {
+  uploadFileToClub,
+  pickWebFile,
+  imageFromPickerAsset,
+  launchImageLibraryAfterModalHide,
+} from '../utils/uploadMedia';
 import PaymentPaySummary from './PaymentPaySummary';
 import TransferBankInfo from './TransferBankInfo';
 
@@ -34,6 +38,7 @@ export default function MemberPayFlowModal({
   const [uploading, setUploading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [uploadError, setUploadError] = useState('');
+  const [pickerOpen, setPickerOpen] = useState(false);
   const activePaymentsRef = useRef([]);
   const pickingRef = useRef(false);
   const bankReady = hasBankData(datosTransferencia);
@@ -45,6 +50,7 @@ export default function MemberPayFlowModal({
     setUploading(false);
     setSubmitting(false);
     setUploadError('');
+    setPickerOpen(false);
   }, [visible, mercadoPagoReady]);
 
   useEffect(() => {
@@ -59,6 +65,7 @@ export default function MemberPayFlowModal({
     setUploading(false);
     setSubmitting(false);
     setUploadError('');
+    setPickerOpen(false);
     activePaymentsRef.current = [];
     onClose?.();
   };
@@ -69,6 +76,7 @@ export default function MemberPayFlowModal({
   };
 
   const pickProof = async () => {
+    if (pickingRef.current || uploading || submitting) return;
     setUploadError('');
     const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
     if (status !== 'granted') {
@@ -76,23 +84,22 @@ export default function MemberPayFlowModal({
       return;
     }
 
-    let result;
+    // Hide RN Modal before opening the system picker — overlapping modals crash on iOS/Android.
     pickingRef.current = true;
+    setPickerOpen(true);
+
+    let result;
     try {
-      result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        allowsEditing: false,
-        quality: 0.85,
-        ...iosCompatiblePhotoOptions(),
-        ...(Platform.OS === 'ios' && ImagePicker.UIImagePickerPresentationStyle
-          ? { presentationStyle: ImagePicker.UIImagePickerPresentationStyle.FULL_SCREEN }
-          : {}),
-      });
+      result = await launchImageLibraryAfterModalHide();
+    } catch (e) {
+      onError?.('Error', e.message || 'No se pudo abrir la galería.');
+      return;
     } finally {
       pickingRef.current = false;
+      setPickerOpen(false);
     }
 
-    if (result.canceled || !result.assets?.[0]) return;
+    if (result?.canceled || !result?.assets?.[0]) return;
 
     setUploading(true);
     try {
@@ -159,9 +166,11 @@ export default function MemberPayFlowModal({
   const busy = uploading || submitting;
   const onlyTransfer = !mercadoPagoReady;
 
+  if (!visible) return null;
+
   return (
     <Modal
-      visible={visible}
+      visible={visible && !pickerOpen}
       animationType="slide"
       transparent
       presentationStyle={Platform.OS === 'ios' ? 'overFullScreen' : undefined}
