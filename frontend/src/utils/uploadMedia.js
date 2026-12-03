@@ -1,4 +1,4 @@
-import { AppState, InteractionManager, Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import * as LegacyFileSystem from 'expo-file-system/legacy';
 import { File as ExpoFile, UploadType } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
@@ -23,11 +23,27 @@ function delay(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-/** Wait until interactions/animations settle (RN Modal dismiss, etc.). */
-export async function waitForUiIdle(ms = Platform.OS === 'ios' ? 650 : 320) {
-  await new Promise((resolve) => {
-    InteractionManager.runAfterInteractions(() => resolve());
+/** Yield until the JS thread is idle (RN 0.88 removed InteractionManager). */
+function whenIdle() {
+  return new Promise((resolve) => {
+    const ric = globalThis.requestIdleCallback;
+    if (typeof ric === 'function') {
+      ric(() => resolve(), { timeout: 500 });
+      return;
+    }
+    // requestAnimationFrame + timeout is the practical RN fallback.
+    const raf = globalThis.requestAnimationFrame;
+    if (typeof raf === 'function') {
+      raf(() => setTimeout(resolve, 0));
+      return;
+    }
+    setTimeout(resolve, 0);
   });
+}
+
+/** Wait until the UI can settle (RN Modal dismiss, navigation transition, etc.). */
+export async function waitForUiIdle(ms = Platform.OS === 'ios' ? 650 : 320) {
+  await whenIdle();
   await delay(ms);
 }
 
