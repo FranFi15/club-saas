@@ -21,7 +21,12 @@ import MemberPayFlowModal from '../../components/MemberPayFlowModal';
 import { subscribeMercadoPagoDeepLinks } from '../../utils/mpDeepLinks';
 import DesignCard from '../../components/DesignCard';
 import { formatUserName } from '../../utils/listSort';
-import { pickComprobanteAsset, uploadFileToClub, waitForUiIdle } from '../../utils/uploadMedia';
+import {
+  pickComprobanteAsset,
+  uploadFileToClub,
+  waitAfterSystemPicker,
+  waitForUiIdle,
+} from '../../utils/uploadMedia';
 
 const MESES = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -76,6 +81,7 @@ export default function MemberPaymentsScreen({ navigation }) {
   const [pendingPayPayments, setPendingPayPayments] = useState([]);
   const [payFlowProofUrl, setPayFlowProofUrl] = useState('');
   const [payFlowUploading, setPayFlowUploading] = useState(false);
+  const [payFlowPicking, setPayFlowPicking] = useState(false);
   const [payFlowUploadError, setPayFlowUploadError] = useState('');
   const [alertConfig, setAlertConfig] = useState({
     visible: false,
@@ -155,6 +161,7 @@ export default function MemberPaymentsScreen({ navigation }) {
 
   const pendingMpPaymentIdsRef = useRef([]);
   const syncingMpRef = useRef(false);
+  const pickingProofRef = useRef(false);
 
   const syncMercadoPagoPayments = useCallback(
     async ({ mpPaymentId, silent } = {}) => {
@@ -235,30 +242,38 @@ export default function MemberPaymentsScreen({ navigation }) {
     setPayFlowProofUrl('');
     setPayFlowUploadError('');
     setPayFlowUploading(false);
+    setPayFlowPicking(false);
     setPayFlowOpen(true);
   };
 
   /**
-   * Fully dismiss the pay Modal before opening the system file/photo picker.
-   * ImagePicker-from-Modal crashes on iOS/Android; DocumentPicker after dismiss is stable.
+   * Fully dismiss the pay Modal, pick once, upload while still closed, then reopen.
+   * Reopening the Modal (or launching a second picker) right as the gallery
+   * dismisses is what caused the double-gallery → crash on TestFlight.
    */
   const pickTransferProofOutsideModal = useCallback(async () => {
+    if (pickingProofRef.current || payFlowUploading) return;
+    pickingProofRef.current = true;
+    setPayFlowPicking(true);
     setPayFlowOpen(false);
     setPayFlowUploadError('');
-    await waitForUiIdle();
 
     try {
+      await waitForUiIdle();
       const picked = await pickComprobanteAsset();
+      await waitAfterSystemPicker();
+
       if (!picked) {
         setPayFlowOpen(true);
         return;
       }
+
       setPayFlowUploading(true);
-      setPayFlowOpen(true);
       const { url } = await uploadFileToClub(clubData, picked.uri, picked.filename, picked.mime, {
         webFile: picked.webFile,
       });
       setPayFlowProofUrl(url);
+      setPayFlowOpen(true);
     } catch (e) {
       const message = e.message || 'No se pudo subir la imagen.';
       setPayFlowUploadError(message);
@@ -271,8 +286,10 @@ export default function MemberPaymentsScreen({ navigation }) {
       setPayFlowOpen(true);
     } finally {
       setPayFlowUploading(false);
+      setPayFlowPicking(false);
+      pickingProofRef.current = false;
     }
-  }, [clubData]);
+  }, [clubData, payFlowUploading]);
 
   const payPaymentsWithMp = async (paymentsToPay) => {
     const payable = (paymentsToPay || []).filter((p) => ['pendiente', 'vencido'].includes(p.estado));
@@ -773,11 +790,13 @@ export default function MemberPaymentsScreen({ navigation }) {
       <MemberPayFlowModal
         visible={payFlowOpen}
         onClose={() => {
+          if (pickingProofRef.current || payFlowPicking || payFlowUploading) return;
           setPayFlowOpen(false);
           setPendingPayPayments([]);
           setPayFlowProofUrl('');
           setPayFlowUploadError('');
           setPayFlowUploading(false);
+          setPayFlowPicking(false);
         }}
         mercadoPagoReady={mercadoPagoReady}
         datosTransferencia={datosTransferencia}
@@ -802,6 +821,15 @@ export default function MemberPaymentsScreen({ navigation }) {
         }}
         onError={showAlert}
       />
+
+      {!payFlowOpen && (payFlowPicking || payFlowUploading) ? (
+        <View style={styles.pickOverlay} pointerEvents="auto">
+          <ClubSpinLoader size={56} />
+          <Text style={styles.pickOverlayTxt}>
+            {payFlowUploading ? 'Subiendo comprobante…' : 'Abrí la galería…'}
+          </Text>
+        </View>
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -892,4 +920,13 @@ const styles = StyleSheet.create({
     maxWidth: 140,
   },
   filterPillTxt: { fontSize: 13, fontWeight: '700' },
+  pickOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(15,23,42,0.45)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 14,
+    zIndex: 50,
+  },
+  pickOverlayTxt: { color: '#fff', fontSize: 15, fontWeight: '700' },
 });

@@ -1,4 +1,4 @@
-import { InteractionManager, Platform } from 'react-native';
+import { AppState, InteractionManager, Platform } from 'react-native';
 import * as LegacyFileSystem from 'expo-file-system/legacy';
 import { File as ExpoFile, UploadType } from 'expo-file-system';
 import * as DocumentPicker from 'expo-document-picker';
@@ -6,6 +6,9 @@ import * as ImagePicker from 'expo-image-picker';
 import { clubApi } from './api';
 import { CLUB_API_BASE } from './apiConfig';
 import { clubHeaders } from '../screens/athlete/athleteApi';
+
+/** Prevents two system pickers from stacking (double gallery → crash on iOS). */
+let comprobantePickInFlight = false;
 
 /**
  * On iOS, prefer a JPEG/PNG representation of Photos (HEIC → compatible).
@@ -22,11 +25,33 @@ function delay(ms) {
 }
 
 /** Wait until interactions/animations settle (RN Modal dismiss, etc.). */
-export async function waitForUiIdle(ms = Platform.OS === 'ios' ? 500 : 280) {
+export async function waitForUiIdle(ms = Platform.OS === 'ios' ? 650 : 320) {
   await new Promise((resolve) => {
     InteractionManager.runAfterInteractions(() => resolve());
   });
   await delay(ms);
+}
+
+/**
+ * After the system photo/file picker closes, wait until the app is foregrounded
+ * and UI is idle before presenting another RN Modal (avoids ghost re-opens / crashes).
+ */
+export async function waitAfterSystemPicker() {
+  if (Platform.OS === 'web') {
+    await waitForUiIdle(120);
+    return;
+  }
+  if (AppState.currentState !== 'active') {
+    await new Promise((resolve) => {
+      const sub = AppState.addEventListener('change', (state) => {
+        if (state === 'active') {
+          sub.remove();
+          resolve();
+        }
+      });
+    });
+  }
+  await waitForUiIdle(Platform.OS === 'ios' ? 550 : 300);
 }
 
 /**
@@ -53,35 +78,42 @@ export async function launchImageLibraryAfterModalHide(extraOptions = {}) {
  * Pick a payment-proof image without opening ImagePicker from inside an RN Modal.
  * Native uses DocumentPicker (UIDocumentPicker / Android SAF) which does not crash
  * when a Modal was just on screen. Web keeps ImagePicker.
+ * Single-flight: a second call while a picker is open returns null (no second gallery).
  * @returns {{ uri, filename, mime, webFile? } | null}
  */
 export async function pickComprobanteAsset() {
-  if (Platform.OS === 'web') {
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== 'granted') {
-      throw new Error('Necesitamos acceso a tus fotos para subir el comprobante.');
+  if (comprobantePickInFlight) return null;
+  comprobantePickInFlight = true;
+  try {
+    if (Platform.OS === 'web') {
+      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (status !== 'granted') {
+        throw new Error('Necesitamos acceso a tus fotos para subir el comprobante.');
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: false,
+        quality: 0.7,
+        exif: false,
+      });
+      if (result.canceled || !result.assets?.[0]) return null;
+      const asset = result.assets[0];
+      const { filename, mime } = imageFromPickerAsset(asset, asset.uri);
+      return { uri: asset.uri, filename, mime, webFile: pickWebFile(asset, result) };
     }
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsEditing: false,
-      quality: 0.7,
-      exif: false,
+
+    const result = await DocumentPicker.getDocumentAsync({
+      type: ['image/*', 'image/jpeg', 'image/png', 'image/heic', 'image/heif', 'image/webp'],
+      copyToCacheDirectory: true,
+      multiple: false,
     });
-    if (result.canceled || !result.assets?.[0]) return null;
+    if (result.canceled || !result.assets?.length) return null;
     const asset = result.assets[0];
     const { filename, mime } = imageFromPickerAsset(asset, asset.uri);
-    return { uri: asset.uri, filename, mime, webFile: pickWebFile(asset, result) };
+    return { uri: asset.uri, filename, mime };
+  } finally {
+    comprobantePickInFlight = false;
   }
-
-  const result = await DocumentPicker.getDocumentAsync({
-    type: ['image/*', 'image/jpeg', 'image/png', 'image/heic', 'image/heif', 'image/webp'],
-    copyToCacheDirectory: true,
-    multiple: false,
-  });
-  if (result.canceled || !result.assets?.length) return null;
-  const asset = result.assets[0];
-  const { filename, mime } = imageFromPickerAsset(asset, asset.uri);
-  return { uri: asset.uri, filename, mime };
 }
 
 function toFileUri(uri) {

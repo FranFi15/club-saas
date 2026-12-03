@@ -134,8 +134,8 @@ export default function MemberPayFlowModal({
   const busy = uploading || submitting;
   const onlyTransfer = !mercadoPagoReady;
 
-  if (!visible) return null;
-
+  // Keep Modal mounted and only toggle `visible` — unmounting mid-dismiss
+  // leaves iOS presentation stack corrupt and can re-open the gallery.
   return (
     <Modal
       visible={visible}

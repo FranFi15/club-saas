@@ -7,6 +7,7 @@ import { clubHeaders } from '../screens/athlete/athleteApi';
 import {
   uploadFileToClub,
   pickComprobanteAsset,
+  waitAfterSystemPicker,
   waitForUiIdle,
 } from '../utils/uploadMedia';
 import PaymentPaySummary from './PaymentPaySummary';
@@ -56,13 +57,15 @@ export default function TransferProofModal({
     if (pickingRef.current || uploading || submitting) return;
     setUploadError('');
 
-    // Fully hide this Modal before opening the system picker.
+    // Fully hide this Modal before opening the system picker; upload while
+    // still hidden so a dismiss-tap cannot launch a second gallery.
     pickingRef.current = true;
     setPickerOpen(true);
     await waitForUiIdle();
 
     try {
       const picked = await pickComprobanteAsset();
+      await waitAfterSystemPicker();
       if (!picked) return;
       setUploading(true);
       const { url } = await uploadFileToClub(clubData, picked.uri, picked.filename, picked.mime, {
