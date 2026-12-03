@@ -1,16 +1,9 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, TouchableOpacity, Modal, StyleSheet, Image, ScrollView, Platform } from 'react-native';
 import ButtonDotsLoader from './ButtonDotsLoader';
-import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { clubApi } from '../utils/api';
 import { clubHeaders } from '../screens/athlete/athleteApi';
-import {
-  uploadFileToClub,
-  pickWebFile,
-  imageFromPickerAsset,
-  launchImageLibraryAfterModalHide,
-} from '../utils/uploadMedia';
 import PaymentPaySummary from './PaymentPaySummary';
 import TransferBankInfo from './TransferBankInfo';
 
@@ -32,26 +25,38 @@ export default function MemberPayFlowModal({
   onSuccess,
   onError,
   datosTransferencia,
+  /** Parent closes this Modal, picks the image, uploads, then reopens with proofUrl. */
+  onRequestPickProof,
+  proofUrl: controlledProofUrl,
+  uploading: controlledUploading = false,
+  uploadError: controlledUploadError = '',
 }) {
   const [step, setStep] = useState('method');
   const [proofUrl, setProofUrl] = useState('');
-  const [uploading, setUploading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [uploadError, setUploadError] = useState('');
-  const [pickerOpen, setPickerOpen] = useState(false);
   const activePaymentsRef = useRef([]);
-  const pickingRef = useRef(false);
   const bankReady = hasBankData(datosTransferencia);
+  const isProofControlled = controlledProofUrl !== undefined;
+  const displayProofUrl = isProofControlled ? controlledProofUrl || '' : proofUrl;
+  const uploading = !!controlledUploading;
+  const uploadError = controlledUploadError || '';
 
   useEffect(() => {
     if (!visible) return;
-    setStep(mercadoPagoReady ? 'method' : 'transfer');
-    setProofUrl('');
-    setUploading(false);
+    // After picking a proof we reopen on the transfer step (not method chooser).
+    const resumeTransfer =
+      !mercadoPagoReady || !!controlledProofUrl || !!controlledUploading || !!controlledUploadError;
+    setStep(resumeTransfer ? 'transfer' : 'method');
+    if (!isProofControlled) setProofUrl('');
     setSubmitting(false);
-    setUploadError('');
-    setPickerOpen(false);
-  }, [visible, mercadoPagoReady]);
+  }, [
+    visible,
+    mercadoPagoReady,
+    isProofControlled,
+    controlledProofUrl,
+    controlledUploading,
+    controlledUploadError,
+  ]);
 
   useEffect(() => {
     if (visible && payments?.length) {
@@ -60,63 +65,26 @@ export default function MemberPayFlowModal({
   }, [visible, payments]);
 
   const handleClose = () => {
-    if (pickingRef.current) return;
-    setProofUrl('');
-    setUploading(false);
+    if (!isProofControlled) setProofUrl('');
     setSubmitting(false);
-    setUploadError('');
-    setPickerOpen(false);
     activePaymentsRef.current = [];
     onClose?.();
   };
 
   const handleRequestClose = () => {
-    if (pickingRef.current) return;
     handleClose();
   };
 
-  const pickProof = async () => {
-    if (pickingRef.current || uploading || submitting) return;
-    setUploadError('');
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== 'granted') {
-      onError?.('Permiso denegado', 'Necesitamos acceso a tus fotos para subir el comprobante.');
+  const pickProof = () => {
+    if (uploading || submitting) return;
+    if (typeof onRequestPickProof === 'function') {
+      onRequestPickProof();
       return;
     }
-
-    // Hide RN Modal before opening the system picker — overlapping modals crash on iOS/Android.
-    pickingRef.current = true;
-    setPickerOpen(true);
-
-    let result;
-    try {
-      result = await launchImageLibraryAfterModalHide();
-    } catch (e) {
-      onError?.('Error', e.message || 'No se pudo abrir la galería.');
-      return;
-    } finally {
-      pickingRef.current = false;
-      setPickerOpen(false);
-    }
-
-    if (result?.canceled || !result?.assets?.[0]) return;
-
-    setUploading(true);
-    try {
-      const asset = result.assets[0];
-      const uri = asset.uri;
-      const { filename, mime } = imageFromPickerAsset(asset, uri);
-      const { url } = await uploadFileToClub(clubData, uri, filename, mime, {
-        webFile: pickWebFile(asset, result),
-      });
-      setProofUrl(url);
-    } catch (e) {
-      const message = e.message || 'No se pudo subir la imagen.';
-      setUploadError(message);
-      onError?.('Error', message);
-    } finally {
-      setUploading(false);
-    }
+    onError?.(
+      'Error',
+      'No se pudo abrir el selector de imágenes. Actualizá la app e intentá de nuevo.',
+    );
   };
 
   const submitProof = async () => {
@@ -128,7 +96,7 @@ export default function MemberPayFlowModal({
       );
       return;
     }
-    if (!proofUrl) {
+    if (!displayProofUrl) {
       onError?.('Falta el comprobante', 'Subí una foto de la transferencia antes de enviar.');
       return;
     }
@@ -143,13 +111,13 @@ export default function MemberPayFlowModal({
       if (activePayments.length === 1) {
         await clubApi.post(
           `/financial/payments/${activePayments[0]._id}/submit-transfer`,
-          { comprobante: proofUrl },
+          { comprobante: displayProofUrl },
           { headers: h },
         );
       } else {
         await clubApi.post(
           '/financial/payments/submit-transfer-bulk',
-          { paymentIds: activePayments.map((p) => p._id), comprobante: proofUrl },
+          { paymentIds: activePayments.map((p) => p._id), comprobante: displayProofUrl },
           { headers: h },
         );
       }
@@ -170,7 +138,7 @@ export default function MemberPayFlowModal({
 
   return (
     <Modal
-      visible={visible && !pickerOpen}
+      visible={visible}
       animationType="slide"
       transparent
       presentationStyle={Platform.OS === 'ios' ? 'overFullScreen' : undefined}
@@ -258,9 +226,9 @@ export default function MemberPayFlowModal({
                   <Text style={[styles.uploadError, { color: '#ef4444' }]}>{uploadError}</Text>
                 ) : null}
 
-                {proofUrl ? (
+                {displayProofUrl ? (
                   <View style={[styles.previewWrap, { borderColor: theme.border }]}>
-                    <Image source={{ uri: proofUrl }} style={styles.preview} resizeMode="contain" />
+                    <Image source={{ uri: displayProofUrl }} style={styles.preview} resizeMode="contain" />
                     <TouchableOpacity
                       style={[styles.changeBtn, { borderColor: theme.border }]}
                       onPress={pickProof}
@@ -286,7 +254,7 @@ export default function MemberPayFlowModal({
                       <ButtonDotsLoader color="#64748b" />
                     ) : (
                       <>
-                        <Ionicons name="camera-outline" size={28} color={primaryColor} />
+                        <Ionicons name="image-outline" size={28} color={primaryColor} />
                         <Text style={[styles.pickBtnTxt, { color: primaryColor }]}>
                           Elegir foto del comprobante
                         </Text>
@@ -300,11 +268,11 @@ export default function MemberPayFlowModal({
                     styles.submitBtn,
                     {
                       backgroundColor: primaryColor,
-                      opacity: busy || !proofUrl || !bankReady ? 0.7 : 1,
+                      opacity: busy || !displayProofUrl || !bankReady ? 0.7 : 1,
                     },
                   ]}
                   onPress={submitProof}
-                  disabled={busy || !proofUrl || !bankReady}
+                  disabled={busy || !displayProofUrl || !bankReady}
                 >
                   {submitting ? (
                     <ButtonDotsLoader color={'#fff'} />

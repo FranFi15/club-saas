@@ -1,15 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { View, Text, TouchableOpacity, Modal, StyleSheet, Image, ScrollView } from 'react-native';
 import ButtonDotsLoader from './ButtonDotsLoader';
-import * as ImagePicker from 'expo-image-picker';
 import { Ionicons } from '@expo/vector-icons';
 import { clubApi } from '../utils/api';
 import { clubHeaders } from '../screens/athlete/athleteApi';
 import {
   uploadFileToClub,
-  pickWebFile,
-  imageFromPickerAsset,
-  launchImageLibraryAfterModalHide,
+  pickComprobanteAsset,
+  waitForUiIdle,
 } from '../utils/uploadMedia';
 import PaymentPaySummary from './PaymentPaySummary';
 
@@ -57,36 +55,18 @@ export default function TransferProofModal({
   const pickProof = async () => {
     if (pickingRef.current || uploading || submitting) return;
     setUploadError('');
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== 'granted') {
-      onError?.('Permiso denegado', 'Necesitamos acceso a tus fotos para subir el comprobante.');
-      return;
-    }
 
-    // Hide RN Modal before opening the system picker — overlapping modals crash on iOS/Android.
+    // Fully hide this Modal before opening the system picker.
     pickingRef.current = true;
     setPickerOpen(true);
+    await waitForUiIdle();
 
-    let result;
     try {
-      result = await launchImageLibraryAfterModalHide();
-    } catch (e) {
-      onError?.('Error', e.message || 'No se pudo abrir la galería.');
-      return;
-    } finally {
-      pickingRef.current = false;
-      setPickerOpen(false);
-    }
-
-    if (result?.canceled || !result?.assets?.[0]) return;
-
-    setUploading(true);
-    try {
-      const asset = result.assets[0];
-      const uri = asset.uri;
-      const { filename, mime } = imageFromPickerAsset(asset, uri);
-      const { url } = await uploadFileToClub(clubData, uri, filename, mime, {
-        webFile: pickWebFile(asset, result),
+      const picked = await pickComprobanteAsset();
+      if (!picked) return;
+      setUploading(true);
+      const { url } = await uploadFileToClub(clubData, picked.uri, picked.filename, picked.mime, {
+        webFile: picked.webFile,
       });
       setProofUrl(url);
     } catch (e) {
@@ -94,6 +74,8 @@ export default function TransferProofModal({
       setUploadError(message);
       onError?.('Error', message);
     } finally {
+      pickingRef.current = false;
+      setPickerOpen(false);
       setUploading(false);
     }
   };
@@ -194,7 +176,7 @@ export default function TransferProofModal({
                   <ButtonDotsLoader color="#64748b" />
                 ) : (
                   <>
-                    <Ionicons name="camera-outline" size={28} color={primaryColor} />
+                    <Ionicons name="image-outline" size={28} color={primaryColor} />
                     <Text style={[styles.pickBtnTxt, { color: primaryColor }]}>Elegir foto del comprobante</Text>
                   </>
                 )}

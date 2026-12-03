@@ -21,6 +21,7 @@ import MemberPayFlowModal from '../../components/MemberPayFlowModal';
 import { subscribeMercadoPagoDeepLinks } from '../../utils/mpDeepLinks';
 import DesignCard from '../../components/DesignCard';
 import { formatUserName } from '../../utils/listSort';
+import { pickComprobanteAsset, uploadFileToClub, waitForUiIdle } from '../../utils/uploadMedia';
 
 const MESES = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -73,6 +74,9 @@ export default function MemberPaymentsScreen({ navigation }) {
   const [selectModalOpen, setSelectModalOpen] = useState(false);
   const [payFlowOpen, setPayFlowOpen] = useState(false);
   const [pendingPayPayments, setPendingPayPayments] = useState([]);
+  const [payFlowProofUrl, setPayFlowProofUrl] = useState('');
+  const [payFlowUploading, setPayFlowUploading] = useState(false);
+  const [payFlowUploadError, setPayFlowUploadError] = useState('');
   const [alertConfig, setAlertConfig] = useState({
     visible: false,
     title: '',
@@ -228,8 +232,47 @@ export default function MemberPaymentsScreen({ navigation }) {
     const payable = (paymentsToPay || []).filter((p) => ['pendiente', 'vencido'].includes(p.estado));
     if (!payable.length) return;
     setPendingPayPayments(payable);
+    setPayFlowProofUrl('');
+    setPayFlowUploadError('');
+    setPayFlowUploading(false);
     setPayFlowOpen(true);
   };
+
+  /**
+   * Fully dismiss the pay Modal before opening the system file/photo picker.
+   * ImagePicker-from-Modal crashes on iOS/Android; DocumentPicker after dismiss is stable.
+   */
+  const pickTransferProofOutsideModal = useCallback(async () => {
+    setPayFlowOpen(false);
+    setPayFlowUploadError('');
+    await waitForUiIdle();
+
+    try {
+      const picked = await pickComprobanteAsset();
+      if (!picked) {
+        setPayFlowOpen(true);
+        return;
+      }
+      setPayFlowUploading(true);
+      setPayFlowOpen(true);
+      const { url } = await uploadFileToClub(clubData, picked.uri, picked.filename, picked.mime, {
+        webFile: picked.webFile,
+      });
+      setPayFlowProofUrl(url);
+    } catch (e) {
+      const message = e.message || 'No se pudo subir la imagen.';
+      setPayFlowUploadError(message);
+      setAlertConfig({
+        visible: true,
+        title: 'Error',
+        message,
+        onConfirm: () => setAlertConfig((p) => ({ ...p, visible: false })),
+      });
+      setPayFlowOpen(true);
+    } finally {
+      setPayFlowUploading(false);
+    }
+  }, [clubData]);
 
   const payPaymentsWithMp = async (paymentsToPay) => {
     const payable = (paymentsToPay || []).filter((p) => ['pendiente', 'vencido'].includes(p.estado));
@@ -732,6 +775,9 @@ export default function MemberPaymentsScreen({ navigation }) {
         onClose={() => {
           setPayFlowOpen(false);
           setPendingPayPayments([]);
+          setPayFlowProofUrl('');
+          setPayFlowUploadError('');
+          setPayFlowUploading(false);
         }}
         mercadoPagoReady={mercadoPagoReady}
         datosTransferencia={datosTransferencia}
@@ -741,11 +787,16 @@ export default function MemberPaymentsScreen({ navigation }) {
         theme={theme}
         primaryColor={colorMarca}
         getLineLabel={mpPaymentLabel}
+        onRequestPickProof={pickTransferProofOutsideModal}
+        proofUrl={payFlowProofUrl}
+        uploading={payFlowUploading}
+        uploadError={payFlowUploadError}
         onSuccess={() => {
           showAlert(
             'Enviado',
             'El comprobante quedó en revisión. Te avisaremos cuando el club confirme el pago.',
           );
+          setPayFlowProofUrl('');
           reload({ background: true });
           badges?.refresh?.();
         }}

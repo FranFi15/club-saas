@@ -1,6 +1,7 @@
-import { Platform } from 'react-native';
+import { InteractionManager, Platform } from 'react-native';
 import * as LegacyFileSystem from 'expo-file-system/legacy';
 import { File as ExpoFile, UploadType } from 'expo-file-system';
+import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { clubApi } from './api';
 import { CLUB_API_BASE } from './apiConfig';
@@ -20,14 +21,20 @@ function delay(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+/** Wait until interactions/animations settle (RN Modal dismiss, etc.). */
+export async function waitForUiIdle(ms = Platform.OS === 'ios' ? 500 : 280) {
+  await new Promise((resolve) => {
+    InteractionManager.runAfterInteractions(() => resolve());
+  });
+  await delay(ms);
+}
+
 /**
  * Launch the gallery picker after a React Native Modal has been hidden.
- * Opening ImagePicker while another Modal is still presented commonly crashes
- * or freezes on iOS/Android (especially when switching to Photos / Files).
+ * Prefer pickComprobanteAsset() for transfer proofs — DocumentPicker is safer.
  */
 export async function launchImageLibraryAfterModalHide(extraOptions = {}) {
-  // Wait for the RN Modal dismiss animation / view hierarchy to settle.
-  await delay(Platform.OS === 'ios' ? 350 : 200);
+  await waitForUiIdle();
 
   return ImagePicker.launchImageLibraryAsync({
     mediaTypes: ['images'],
@@ -40,6 +47,41 @@ export async function launchImageLibraryAfterModalHide(extraOptions = {}) {
       : null),
     ...extraOptions,
   });
+}
+
+/**
+ * Pick a payment-proof image without opening ImagePicker from inside an RN Modal.
+ * Native uses DocumentPicker (UIDocumentPicker / Android SAF) which does not crash
+ * when a Modal was just on screen. Web keeps ImagePicker.
+ * @returns {{ uri, filename, mime, webFile? } | null}
+ */
+export async function pickComprobanteAsset() {
+  if (Platform.OS === 'web') {
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== 'granted') {
+      throw new Error('Necesitamos acceso a tus fotos para subir el comprobante.');
+    }
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: false,
+      quality: 0.7,
+      exif: false,
+    });
+    if (result.canceled || !result.assets?.[0]) return null;
+    const asset = result.assets[0];
+    const { filename, mime } = imageFromPickerAsset(asset, asset.uri);
+    return { uri: asset.uri, filename, mime, webFile: pickWebFile(asset, result) };
+  }
+
+  const result = await DocumentPicker.getDocumentAsync({
+    type: ['image/*', 'image/jpeg', 'image/png', 'image/heic', 'image/heif', 'image/webp'],
+    copyToCacheDirectory: true,
+    multiple: false,
+  });
+  if (result.canceled || !result.assets?.length) return null;
+  const asset = result.assets[0];
+  const { filename, mime } = imageFromPickerAsset(asset, asset.uri);
+  return { uri: asset.uri, filename, mime };
 }
 
 function toFileUri(uri) {
