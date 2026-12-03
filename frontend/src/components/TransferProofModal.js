@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { View, Text, TouchableOpacity, Modal, StyleSheet, Image, ScrollView } from 'react-native';
+import { View, Text, TouchableOpacity, Modal, StyleSheet, Image, ScrollView, Platform } from 'react-native';
 import ButtonDotsLoader from './ButtonDotsLoader';
 import { Ionicons } from '@expo/vector-icons';
 import { clubApi } from '../utils/api';
@@ -61,13 +61,16 @@ export default function TransferProofModal({
     // still hidden so a dismiss-tap cannot launch a second gallery.
     pickingRef.current = true;
     setPickerOpen(true);
-    await waitForUiIdle();
+    await waitForUiIdle(Platform.OS === 'ios' ? 900 : 400);
 
     try {
       const picked = await pickComprobanteAsset();
       await waitAfterSystemPicker();
       if (!picked) return;
+      // Keep local preview immediately so a failed upload does not force a re-pick.
+      setProofUrl(picked.uri);
       setUploading(true);
+      setPickerOpen(false);
       const { url } = await uploadFileToClub(clubData, picked.uri, picked.filename, picked.mime, {
         webFile: picked.webFile,
       });

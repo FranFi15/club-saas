@@ -1,7 +1,6 @@
 import { AppState, InteractionManager, Platform } from 'react-native';
 import * as LegacyFileSystem from 'expo-file-system/legacy';
 import { File as ExpoFile, UploadType } from 'expo-file-system';
-import * as DocumentPicker from 'expo-document-picker';
 import * as ImagePicker from 'expo-image-picker';
 import { clubApi } from './api';
 import { CLUB_API_BASE } from './apiConfig';
@@ -56,7 +55,7 @@ export async function waitAfterSystemPicker() {
 
 /**
  * Launch the gallery picker after a React Native Modal has been hidden.
- * Prefer pickComprobanteAsset() for transfer proofs — DocumentPicker is safer.
+ * Prefer pickComprobanteAsset() for transfer proofs.
  */
 export async function launchImageLibraryAfterModalHide(extraOptions = {}) {
   await waitForUiIdle();
@@ -75,42 +74,40 @@ export async function launchImageLibraryAfterModalHide(extraOptions = {}) {
 }
 
 /**
- * Pick a payment-proof image without opening ImagePicker from inside an RN Modal.
- * Native uses DocumentPicker (UIDocumentPicker / Android SAF) which does not crash
- * when a Modal was just on screen. Web keeps ImagePicker.
- * Single-flight: a second call while a picker is open returns null (no second gallery).
+ * Pick a payment-proof image. Caller must fully hide any RN Modal first.
+ * Uses ImagePicker (full-screen on iOS) — DocumentPicker often returned `canceled`
+ * after a real selection, which reopened an empty modal and forced a second pick (crash).
+ * Single-flight: a second call while a picker is open returns null.
  * @returns {{ uri, filename, mime, webFile? } | null}
  */
 export async function pickComprobanteAsset() {
   if (comprobantePickInFlight) return null;
   comprobantePickInFlight = true;
   try {
-    if (Platform.OS === 'web') {
-      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (status !== 'granted') {
-        throw new Error('Necesitamos acceso a tus fotos para subir el comprobante.');
-      }
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        allowsEditing: false,
-        quality: 0.7,
-        exif: false,
-      });
-      if (result.canceled || !result.assets?.[0]) return null;
-      const asset = result.assets[0];
-      const { filename, mime } = imageFromPickerAsset(asset, asset.uri);
-      return { uri: asset.uri, filename, mime, webFile: pickWebFile(asset, result) };
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== 'granted') {
+      throw new Error('Necesitamos acceso a tus fotos para subir el comprobante.');
     }
 
-    const result = await DocumentPicker.getDocumentAsync({
-      type: ['image/*', 'image/jpeg', 'image/png', 'image/heic', 'image/heif', 'image/webp'],
-      copyToCacheDirectory: true,
-      multiple: false,
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: false,
+      quality: 0.7,
+      exif: false,
+      ...iosCompatiblePhotoOptions(),
+      ...(Platform.OS === 'ios' && ImagePicker.UIImagePickerPresentationStyle
+        ? { presentationStyle: ImagePicker.UIImagePickerPresentationStyle.FULL_SCREEN }
+        : null),
     });
-    if (result.canceled || !result.assets?.length) return null;
+    if (result.canceled || !result.assets?.[0]) return null;
     const asset = result.assets[0];
     const { filename, mime } = imageFromPickerAsset(asset, asset.uri);
-    return { uri: asset.uri, filename, mime };
+    return {
+      uri: asset.uri,
+      filename,
+      mime,
+      webFile: pickWebFile(asset, result),
+    };
   } finally {
     comprobantePickInFlight = false;
   }

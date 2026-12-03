@@ -1,5 +1,5 @@
 import React, { useCallback, useContext, useState, useMemo, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, RefreshControl, StatusBar, Linking, SectionList, AppState, ScrollView } from 'react-native';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, RefreshControl, StatusBar, Linking, SectionList, AppState, ScrollView, Platform } from 'react-native';
 import ClubSpinLoader from '../../components/ClubSpinLoader';
 import ButtonDotsLoader from '../../components/ButtonDotsLoader';
 import { runAfterIosModalDismiss } from '../../utils/iosModalChain';
@@ -82,6 +82,7 @@ export default function MemberPaymentsScreen({ navigation }) {
   const [payFlowProofUrl, setPayFlowProofUrl] = useState('');
   const [payFlowUploading, setPayFlowUploading] = useState(false);
   const [payFlowPicking, setPayFlowPicking] = useState(false);
+  const [payFlowForceTransfer, setPayFlowForceTransfer] = useState(false);
   const [payFlowUploadError, setPayFlowUploadError] = useState('');
   const [alertConfig, setAlertConfig] = useState({
     visible: false,
@@ -243,23 +244,25 @@ export default function MemberPaymentsScreen({ navigation }) {
     setPayFlowUploadError('');
     setPayFlowUploading(false);
     setPayFlowPicking(false);
+    setPayFlowForceTransfer(false);
     setPayFlowOpen(true);
   };
 
   /**
-   * Fully dismiss the pay Modal, pick once, upload while still closed, then reopen.
-   * Reopening the Modal (or launching a second picker) right as the gallery
-   * dismisses is what caused the double-gallery → crash on TestFlight.
+   * Hide pay Modal → pick once → keep the local photo immediately → upload → swap URL.
+   * Previously DocumentPicker often came back empty after a real selection, the modal
+   * reopened without a photo, and the second gallery open crashed the app.
    */
   const pickTransferProofOutsideModal = useCallback(async () => {
     if (pickingProofRef.current || payFlowUploading) return;
     pickingProofRef.current = true;
+    setPayFlowForceTransfer(true);
     setPayFlowPicking(true);
     setPayFlowOpen(false);
     setPayFlowUploadError('');
 
     try {
-      await waitForUiIdle();
+      await waitForUiIdle(Platform.OS === 'ios' ? 900 : 400);
       const picked = await pickComprobanteAsset();
       await waitAfterSystemPicker();
 
@@ -268,12 +271,16 @@ export default function MemberPaymentsScreen({ navigation }) {
         return;
       }
 
+      // Persist selection first so the transfer sheet never comes back empty.
+      setPayFlowProofUrl(picked.uri);
       setPayFlowUploading(true);
+      setPayFlowPicking(false);
+      setPayFlowOpen(true);
+
       const { url } = await uploadFileToClub(clubData, picked.uri, picked.filename, picked.mime, {
         webFile: picked.webFile,
       });
       setPayFlowProofUrl(url);
-      setPayFlowOpen(true);
     } catch (e) {
       const message = e.message || 'No se pudo subir la imagen.';
       setPayFlowUploadError(message);
@@ -797,6 +804,7 @@ export default function MemberPaymentsScreen({ navigation }) {
           setPayFlowUploadError('');
           setPayFlowUploading(false);
           setPayFlowPicking(false);
+          setPayFlowForceTransfer(false);
         }}
         mercadoPagoReady={mercadoPagoReady}
         datosTransferencia={datosTransferencia}
@@ -810,6 +818,7 @@ export default function MemberPaymentsScreen({ navigation }) {
         proofUrl={payFlowProofUrl}
         uploading={payFlowUploading}
         uploadError={payFlowUploadError}
+        preferTransferStep={payFlowForceTransfer}
         onSuccess={() => {
           showAlert(
             'Enviado',

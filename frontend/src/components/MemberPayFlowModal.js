@@ -30,6 +30,8 @@ export default function MemberPayFlowModal({
   proofUrl: controlledProofUrl,
   uploading: controlledUploading = false,
   uploadError: controlledUploadError = '',
+  /** Stay on transfer step after a pick attempt (even if the first pick was discarded). */
+  preferTransferStep = false,
 }) {
   const [step, setStep] = useState('method');
   const [proofUrl, setProofUrl] = useState('');
@@ -43,15 +45,21 @@ export default function MemberPayFlowModal({
 
   useEffect(() => {
     if (!visible) return;
-    // After picking a proof we reopen on the transfer step (not method chooser).
+    // After a pick attempt, never drop back to the method chooser — that made users
+    // tap "Elegir foto" again and open a second gallery (crash).
     const resumeTransfer =
-      !mercadoPagoReady || !!controlledProofUrl || !!controlledUploading || !!controlledUploadError;
+      preferTransferStep ||
+      !mercadoPagoReady ||
+      !!controlledProofUrl ||
+      !!controlledUploading ||
+      !!controlledUploadError;
     setStep(resumeTransfer ? 'transfer' : 'method');
     if (!isProofControlled) setProofUrl('');
     setSubmitting(false);
   }, [
     visible,
     mercadoPagoReady,
+    preferTransferStep,
     isProofControlled,
     controlledProofUrl,
     controlledUploading,
