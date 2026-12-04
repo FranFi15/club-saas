@@ -4,7 +4,8 @@ import bcrypt from 'bcryptjs';
 const userSchema = new mongoose.Schema({
     nombre: { type: String, required: true, trim: true },
     apellido: { type: String, required: true, trim: true },
-    dni: { type: String, trim: true }, 
+    // sparse: several users may omit DNI; only non-empty values must be unique per club DB
+    dni: { type: String, trim: true, unique: true, sparse: true },
     fechaNacimiento: { type: Date },
     /** M / F — antropometría ISAK (Durnin & Womersley). */
     sexo: { type: String, enum: ['M', 'F', ''], default: '' },
@@ -12,7 +13,8 @@ const userSchema = new mongoose.Schema({
         type: String, 
         required: true, 
         lowercase: true, 
-        trim: true 
+        trim: true,
+        unique: true,
     },
     password: { type: String, required: true },
     fotoPerfil: { type: String, default: '' },
@@ -179,8 +181,9 @@ const userSchema = new mongoose.Schema({
 
 }, { timestamps: true });
 
-// Índice de unicidad manual para email dentro de la misma base de datos del club
+// Unicidad por club DB (email ya va unique en el path; dni sparse evita choques entre vacíos)
 userSchema.index({ email: 1 }, { unique: true });
+userSchema.index({ dni: 1 }, { unique: true, sparse: true });
 userSchema.index({ tutorPrincipal: 1, rol: 1 });
 userSchema.index({ tutores: 1, rol: 1 });
 userSchema.index({ rol: 1, estado: 1 });
