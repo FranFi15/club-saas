@@ -250,13 +250,85 @@ async function postMultipartUploadWeb(authHeaders, formData) {
 }
 
 /**
- * Native uploads must not use React Native's `{ uri, name, type }` FormData parts —
- * Expo's winter fetch rejects them with "Unsupported FormDataPart implementation".
- * Use expo-file-system File multipart upload instead.
+ * Prepare a stable local file:// for upload. Images become JPEG in cache so we
+ * never hand ph:// / HEIC to the uploader (common TestFlight crash source).
+ * Safe to run on submit — NOT right after the gallery dismisses.
  */
-async function postMultipartUploadNative(authHeaders, uri, filename, mime) {
+async function prepareNativeUploadAsset(uri, filename, mime) {
   const resolvedUri = await ensureUploadableUri(uri, filename);
-  const file = new ExpoFile(resolvedUri);
+  const looksImage =
+    /^image\//i.test(String(mime || '')) ||
+    /\.(jpe?g|png|gif|webp|heic|heif)$/i.test(String(filename || '')) ||
+    /\.(jpe?g|png|gif|webp|heic|heif)(\?|$)/i.test(String(resolvedUri || ''));
+
+  if (!looksImage) {
+    return {
+      uri: resolvedUri,
+      filename: filename || `archivo-${Date.now()}`,
+      mime: mime || 'application/octet-stream',
+    };
+  }
+
+  try {
+    const manipulated = await ImageManipulator.manipulateAsync(
+      resolvedUri,
+      [{ resize: { width: 1600 } }],
+      { compress: 0.72, format: ImageManipulator.SaveFormat.JPEG },
+    );
+    return {
+      uri: manipulated.uri,
+      filename: `upload-${Date.now()}.jpg`,
+      mime: 'image/jpeg',
+    };
+  } catch {
+    return {
+      uri: resolvedUri,
+      filename: filename || `upload-${Date.now()}.jpg`,
+      mime: mime || 'image/jpeg',
+    };
+  }
+}
+
+/**
+ * Gain Wellness–style native upload: axios + FormData { uri, name, type }.
+ * Axios uses XHR (not Expo winter fetch), so RN file parts work — same as Gain.
+ */
+async function postMultipartUploadNativeAxios(authHeaders, uri, filename, mime) {
+  const formData = new FormData();
+  // iOS networking often wants the path without the file:// scheme (Gain does this).
+  const partUri =
+    Platform.OS === 'ios' && String(uri).startsWith('file://')
+      ? String(uri).replace('file://', '')
+      : uri;
+  let safeMime = mime || 'application/octet-stream';
+  if (safeMime === 'image/jpg') safeMime = 'image/jpeg';
+  formData.append('archivo', {
+    uri: partUri,
+    name: filename || `archivo-${Date.now()}`,
+    type: safeMime,
+  });
+
+  const response = await clubApi.post('/upload', formData, {
+    headers: {
+      Accept: 'application/json',
+      'Content-Type': 'multipart/form-data',
+      'x-club-identifier': authHeaders['x-club-identifier'],
+      Authorization: authHeaders.Authorization,
+    },
+    timeout: 120000,
+    transformRequest: (data) => data,
+  });
+  return response.data || {};
+}
+
+/**
+ * Fallback: expo-file-system File.upload.
+ * MUST use sessionType 'foreground' — default 'background' crashes iOS on first
+ * upload in expo-file-system 58.0.15 (EXC_BREAKPOINT / TestFlight quit).
+ * Fixed upstream in 58.0.16; foreground remains the safe default.
+ */
+async function postMultipartUploadNativeExpoFile(authHeaders, uri, filename, mime) {
+  const file = new ExpoFile(uri);
   if (!file.exists) {
     throw new Error('No se pudo leer el archivo seleccionado.');
   }
@@ -266,6 +338,7 @@ async function postMultipartUploadNative(authHeaders, uri, filename, mime) {
     fieldName: 'archivo',
     httpMethod: 'POST',
     mimeType: mime || 'application/octet-stream',
+    sessionType: 'foreground',
     headers: {
       'x-club-identifier': authHeaders['x-club-identifier'],
       Authorization: authHeaders.Authorization,
@@ -279,6 +352,29 @@ async function postMultipartUploadNative(authHeaders, uri, filename, mime) {
     throw err;
   }
   return data;
+}
+
+async function postMultipartUploadNative(authHeaders, uri, filename, mime) {
+  const prepared = await prepareNativeUploadAsset(uri, filename, mime);
+  try {
+    return await postMultipartUploadNativeAxios(
+      authHeaders,
+      prepared.uri,
+      prepared.filename,
+      prepared.mime,
+    );
+  } catch (axiosErr) {
+    // Winter-fetch / FormData rejection → ExpoFile foreground session.
+    if (!/Unsupported FormDataPart|Network Error|network request failed/i.test(axiosErr?.message || '')) {
+      throw axiosErr;
+    }
+    return postMultipartUploadNativeExpoFile(
+      authHeaders,
+      prepared.uri,
+      prepared.filename,
+      prepared.mime,
+    );
+  }
 }
 
 /**
