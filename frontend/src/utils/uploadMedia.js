@@ -1,6 +1,8 @@
 import { AppState, Platform } from 'react-native';
 import * as LegacyFileSystem from 'expo-file-system/legacy';
 import { File as ExpoFile, UploadType } from 'expo-file-system';
+import * as DocumentPicker from 'expo-document-picker';
+import * as ImageManipulator from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { clubApi } from './api';
 import { CLUB_API_BASE } from './apiConfig';
@@ -87,39 +89,67 @@ export async function launchImageLibraryAfterModalHide(extraOptions = {}) {
 }
 
 /**
+ * Convert any picked photo (HEIC/PNG/etc.) to a cache JPEG so preview + upload
+ * never touch fragile ph:// or HEIC paths (common TestFlight-only crashes).
+ */
+export async function normalizeComprobanteImage(uri) {
+  if (!uri || Platform.OS === 'web') {
+    return { uri, filename: `comprobante-${Date.now()}.jpg`, mime: 'image/jpeg' };
+  }
+  const manipulated = await ImageManipulator.manipulateAsync(
+    uri,
+    [{ resize: { width: 1600 } }],
+    { compress: 0.72, format: ImageManipulator.SaveFormat.JPEG },
+  );
+  return {
+    uri: manipulated.uri,
+    filename: `comprobante-${Date.now()}.jpg`,
+    mime: 'image/jpeg',
+  };
+}
+
+/**
  * Pick a payment-proof image. Caller must fully hide any RN Modal first.
- * Uses ImagePicker (full-screen on iOS) — DocumentPicker often returned `canceled`
- * after a real selection, which reopened an empty modal and forced a second pick (crash).
- * Single-flight: a second call while a picker is open returns null.
+ * Native uses DocumentPicker (UIDocumentPicker / SAF) — ImagePicker after an RN Modal
+ * still crashes release iOS even from a stack screen. Web keeps ImagePicker.
+ * Always normalizes to JPEG on native before returning.
  * @returns {{ uri, filename, mime, webFile? } | null}
  */
 export async function pickComprobanteAsset() {
   if (comprobantePickInFlight) return null;
   comprobantePickInFlight = true;
   try {
-    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (status !== 'granted') {
-      throw new Error('Necesitamos acceso a tus fotos para subir el comprobante.');
+    if (Platform.OS === 'web') {
+      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (status !== 'granted') {
+        throw new Error('Necesitamos acceso a tus fotos para subir el comprobante.');
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: false,
+        quality: 0.7,
+        exif: false,
+      });
+      if (result.canceled || !result.assets?.[0]) return null;
+      const asset = result.assets[0];
+      const { filename, mime } = imageFromPickerAsset(asset, asset.uri);
+      return {
+        uri: asset.uri,
+        filename,
+        mime,
+        webFile: pickWebFile(asset, result),
+      };
     }
 
-    // Avoid FULL_SCREEN presentation — it is a common release-only crash source
-    // when the picker is opened right after an RN Modal / stack transition.
-    const result = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsEditing: false,
-      quality: 0.7,
-      exif: false,
-      ...iosCompatiblePhotoOptions(),
+    // Single image/* type — multiple UTTypes have caused double-present on iOS.
+    const result = await DocumentPicker.getDocumentAsync({
+      type: 'image/*',
+      copyToCacheDirectory: true,
+      multiple: false,
     });
-    if (result.canceled || !result.assets?.[0]) return null;
+    if (result.canceled || !result.assets?.length) return null;
     const asset = result.assets[0];
-    const { filename, mime } = imageFromPickerAsset(asset, asset.uri);
-    return {
-      uri: asset.uri,
-      filename,
-      mime,
-      webFile: pickWebFile(asset, result),
-    };
+    return normalizeComprobanteImage(asset.uri);
   } finally {
     comprobantePickInFlight = false;
   }

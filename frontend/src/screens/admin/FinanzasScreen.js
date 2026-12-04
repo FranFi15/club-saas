@@ -93,7 +93,22 @@ const financeHeader = StyleSheet.create({
     paddingBottom: 16,
   },
   menuHandle: { alignSelf: 'center', width: 36, height: 4, borderRadius: 2, backgroundColor: '#d1d5db', marginBottom: 10 },
-  menuTitle: { fontSize: 16, fontWeight: '700', paddingHorizontal: 12, marginBottom: 6 },
+  menuHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 8,
+    paddingBottom: 8,
+    marginBottom: 2,
+  },
+  menuBack: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  menuTitle: { flex: 1, fontSize: 17, fontWeight: '800', minWidth: 0 },
   menuItem: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1525,7 +1540,25 @@ export default function FinanzasScreen({ route }) {
                   ]}
                 >
                   <View style={financeHeader.menuHandle} />
-                  <Text style={[financeHeader.menuTitle, { color: theme.text }]}>Acciones</Text>
+                  <View style={financeHeader.menuHeader}>
+                    <TouchableOpacity
+                      onPress={closeMoreMenu}
+                      hitSlop={8}
+                      accessibilityRole="button"
+                      accessibilityLabel="Volver"
+                      style={[
+                        financeHeader.menuBack,
+                        {
+                          backgroundColor: isDarkMode ? 'rgba(255,255,255,0.08)' : '#f1f5f9',
+                        },
+                      ]}
+                    >
+                      <Ionicons name="arrow-back" size={22} color={theme.text} />
+                    </TouchableOpacity>
+                    <Text style={[financeHeader.menuTitle, { color: theme.text }]} numberOfLines={1}>
+                      Acciones
+                    </Text>
+                  </View>
                   {!showRevisionHeader ? (
                     <TouchableOpacity
                       style={financeHeader.menuItem}

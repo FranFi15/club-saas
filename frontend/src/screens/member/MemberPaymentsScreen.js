@@ -21,8 +21,12 @@ import MemberPayFlowModal from '../../components/MemberPayFlowModal';
 import { subscribeMercadoPagoDeepLinks } from '../../utils/mpDeepLinks';
 import DesignCard from '../../components/DesignCard';
 import { formatUserName } from '../../utils/listSort';
-import { armTransferProofPick } from '../../utils/transferProofPickBridge';
-import { uploadFileToClub, waitForUiIdle } from '../../utils/uploadMedia';
+import {
+  pickComprobanteAsset,
+  uploadFileToClub,
+  waitAfterSystemPicker,
+  waitForUiIdle,
+} from '../../utils/uploadMedia';
 
 const MESES = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -247,8 +251,8 @@ export default function MemberPaymentsScreen({ navigation }) {
   };
 
   /**
-   * Leave the RN Modal, pick on a stack screen, then reopen with the photo.
-   * Upload runs here after goBack() so the user is never stuck on the loading screen.
+   * Unmount pay Modal → wait → DocumentPicker (not ImagePicker) → JPEG normalize →
+   * reopen with photo → upload. No stack navigation: push+auto-picker still crashed TestFlight.
    */
   const pickTransferProofOutsideModal = useCallback(async () => {
     if (pickingProofRef.current || payFlowUploading) return;
@@ -257,51 +261,49 @@ export default function MemberPaymentsScreen({ navigation }) {
     setPayFlowForceTransfer(true);
     setPayFlowPicking(true);
     setPayFlowUploadError('');
-    // Unmount the pay Modal completely before opening Photos (TestFlight crash fix).
     setPayFlowOpen(false);
 
-    const resultPromise = armTransferProofPick();
-    runAfterIosModalDismiss(() => {
-      navigation.navigate('TransferProofPick');
-    }, Platform.OS === 'ios' ? 900 : 120);
+    await new Promise((resolve) => {
+      runAfterIosModalDismiss(resolve, Platform.OS === 'ios' ? 1000 : 200);
+    });
+    await waitForUiIdle(Platform.OS === 'ios' ? 400 : 150);
 
-    let result;
+    let picked = null;
     try {
-      result = await resultPromise;
-    } catch {
-      result = { canceled: true };
+      picked = await pickComprobanteAsset();
+      await waitAfterSystemPicker();
+    } catch (e) {
+      pickBlockedUntilRef.current = Date.now() + 1500;
+      setPayFlowPicking(false);
+      pickingProofRef.current = false;
+      setPayFlowUploadError(e.message || 'No se pudo seleccionar la imagen.');
+      setAlertConfig({
+        visible: true,
+        title: 'Error',
+        message: e.message || 'No se pudo seleccionar la imagen.',
+        onConfirm: () => setAlertConfig((p) => ({ ...p, visible: false })),
+      });
+      setPayFlowOpen(true);
+      return;
     }
-
-    // Bridge now resolves after goBack has settled; wait a beat more before Modal.
-    await waitForUiIdle(Platform.OS === 'ios' ? 450 : 200);
 
     pickBlockedUntilRef.current = Date.now() + 1500;
     setPayFlowPicking(false);
     setPayFlowForceTransfer(true);
 
-    if (!result || result.canceled || result.error || !result.uri) {
+    if (!picked?.uri) {
       pickingProofRef.current = false;
-      if (result?.error) {
-        setPayFlowUploadError(result.error);
-        setAlertConfig({
-          visible: true,
-          title: 'Error',
-          message: result.error,
-          onConfirm: () => setAlertConfig((p) => ({ ...p, visible: false })),
-        });
-      }
       setPayFlowOpen(true);
       return;
     }
 
-    // Show the chosen photo immediately, then upload in place.
-    setPayFlowProofUrl(result.uri);
+    setPayFlowProofUrl(picked.uri);
     setPayFlowUploading(true);
     setPayFlowOpen(true);
 
     try {
-      const { url } = await uploadFileToClub(clubData, result.uri, result.filename, result.mime, {
-        webFile: result.webFile,
+      const { url } = await uploadFileToClub(clubData, picked.uri, picked.filename, picked.mime, {
+        webFile: picked.webFile,
       });
       setPayFlowProofUrl(url);
       setPayFlowUploadError('');
@@ -318,7 +320,7 @@ export default function MemberPaymentsScreen({ navigation }) {
       setPayFlowUploading(false);
       pickingProofRef.current = false;
     }
-  }, [navigation, clubData, payFlowUploading]);
+  }, [clubData, payFlowUploading]);
 
   const payPaymentsWithMp = async (paymentsToPay) => {
     const payable = (paymentsToPay || []).filter((p) => ['pendiente', 'vencido'].includes(p.estado));
