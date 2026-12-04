@@ -108,10 +108,11 @@ export async function normalizeComprobanteImage(uri) {
 }
 
 /**
- * Pick a payment-proof image from the system gallery.
- * Must be called from a stack screen on a user tap (never under an RN Modal).
- * Native results are normalized to JPEG for stable preview/upload.
- * @returns {{ uri, filename, mime, webFile? } | null}
+ * Pick an image from the system gallery (Gain Wellness–style).
+ * Keep this minimal: no Compatible mode, no ImageManipulator in the pick path.
+ * Those run right after UIImagePicker dismiss and crash TestFlight/release iOS.
+ * Call from a user tap on a stack screen; upload later (on submit), not immediately.
+ * @returns {{ uri, filename, mime, webFile?, asset? } | null}
  */
 export async function pickComprobanteAsset() {
   if (comprobantePickInFlight) return null;
@@ -122,27 +123,22 @@ export async function pickComprobanteAsset() {
       throw new Error('Necesitamos acceso a tus fotos para subir el comprobante.');
     }
 
+    // Match Gain Wellness TransferPaymentModal — simple options only.
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
       allowsEditing: false,
-      quality: 0.7,
-      exif: false,
-      ...iosCompatiblePhotoOptions(),
+      quality: 0.5,
     });
     if (result.canceled || !result.assets?.[0]) return null;
     const asset = result.assets[0];
-
-    if (Platform.OS === 'web') {
-      const { filename, mime } = imageFromPickerAsset(asset, asset.uri);
-      return {
-        uri: asset.uri,
-        filename,
-        mime,
-        webFile: pickWebFile(asset, result),
-      };
-    }
-
-    return normalizeComprobanteImage(asset.uri);
+    const { filename, mime } = imageFromPickerAsset(asset, asset.uri);
+    return {
+      uri: asset.uri,
+      filename,
+      mime,
+      webFile: pickWebFile(asset, result),
+      asset,
+    };
   } finally {
     comprobantePickInFlight = false;
   }

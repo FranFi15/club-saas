@@ -20,11 +20,7 @@ import PaymentPaySummary from '../../components/PaymentPaySummary';
 import TransferBankInfo from '../../components/TransferBankInfo';
 import CustomAlert from '../../components/CustomAlert';
 import { formatUserName } from '../../utils/listSort';
-import {
-  pickComprobanteAsset,
-  uploadFileToClub,
-  waitAfterSystemPicker,
-} from '../../utils/uploadMedia';
+import { pickComprobanteAsset, uploadFileToClub } from '../../utils/uploadMedia';
 
 const MESES = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -64,7 +60,9 @@ export default function MemberPayFlowScreen({ navigation, route }) {
   const onlyTransfer = !mercadoPagoReady;
   const bankReady = hasBankData(datosTransferencia);
   const [step, setStep] = useState(onlyTransfer ? 'transfer' : 'method');
+  /** Local gallery URI for preview (Gain-style). Cloud URL after submit upload. */
   const [proofUrl, setProofUrl] = useState('');
+  const [localProof, setLocalProof] = useState(null); // { uri, filename, mime, webFile? }
   const [uploading, setUploading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [uploadError, setUploadError] = useState('');
@@ -102,28 +100,25 @@ export default function MemberPayFlowScreen({ navigation, route }) {
     [navigation, returnRoute],
   );
 
+  /**
+   * Gain Wellness pattern: only open the gallery and keep the asset locally.
+   * Do NOT upload / manipulate the file until submit — that work right after
+   * UIImagePicker dismiss is what crashes Hermes TestFlight (and multimedia too).
+   */
   const pickProof = async () => {
     if (pickingRef.current || uploading || submitting || !bankReady) return;
     pickingRef.current = true;
     setUploadError('');
     try {
-      // User gesture on a stack screen — safe to open Photos on TestFlight.
       const picked = await pickComprobanteAsset();
-      await waitAfterSystemPicker();
       if (!picked?.uri) return;
-
+      setLocalProof(picked);
       setProofUrl(picked.uri);
-      setUploading(true);
-      const { url } = await uploadFileToClub(clubData, picked.uri, picked.filename, picked.mime, {
-        webFile: picked.webFile,
-      });
-      setProofUrl(url);
     } catch (e) {
-      const message = e.message || 'No se pudo subir la imagen.';
+      const message = e.message || 'No se pudo seleccionar la imagen.';
       setUploadError(message);
       showAlert('Error', message);
     } finally {
-      setUploading(false);
       pickingRef.current = false;
     }
   };
@@ -137,7 +132,7 @@ export default function MemberPayFlowScreen({ navigation, route }) {
       );
       return;
     }
-    if (!proofUrl) {
+    if (!localProof?.uri && !proofUrl) {
       showAlert('Falta el comprobante', 'Subí una foto de la transferencia antes de enviar.');
       return;
     }
@@ -147,18 +142,37 @@ export default function MemberPayFlowScreen({ navigation, route }) {
     }
 
     setSubmitting(true);
+    setUploading(true);
     try {
+      let cloudUrl = proofUrl;
+      // Upload only on submit (after the gallery has fully settled), like Gain Wellness.
+      if (localProof?.uri && !String(proofUrl).startsWith('http')) {
+        const { url } = await uploadFileToClub(
+          clubData,
+          localProof.uri,
+          localProof.filename,
+          localProof.mime,
+          { webFile: localProof.webFile },
+        );
+        cloudUrl = url;
+        setProofUrl(url);
+        setLocalProof(null);
+      }
+      if (!cloudUrl || !String(cloudUrl).startsWith('http')) {
+        throw new Error('No se pudo subir el comprobante.');
+      }
+
       const h = await clubHeaders(clubData);
       if (active.length === 1) {
         await clubApi.post(
           `/financial/payments/${active[0]._id}/submit-transfer`,
-          { comprobante: proofUrl },
+          { comprobante: cloudUrl },
           { headers: h },
         );
       } else {
         await clubApi.post(
           '/financial/payments/submit-transfer-bulk',
-          { paymentIds: active.map((p) => p._id), comprobante: proofUrl },
+          { paymentIds: active.map((p) => p._id), comprobante: cloudUrl },
           { headers: h },
         );
       }
@@ -169,6 +183,7 @@ export default function MemberPayFlowScreen({ navigation, route }) {
     } catch (e) {
       showAlert('Error', e.response?.data?.message || e.message || 'No se pudo enviar el comprobante.');
     } finally {
+      setUploading(false);
       setSubmitting(false);
     }
   };
@@ -368,7 +383,7 @@ export default function MemberPayFlowScreen({ navigation, route }) {
             onPress={submitProof}
             disabled={busy || !proofUrl || !bankReady}
           >
-            {submitting ? (
+            {busy && (uploading || submitting) ? (
               <ButtonDotsLoader color={'#fff'} />
             ) : (
               <Text style={styles.submitTxt}>Enviar a revisión</Text>

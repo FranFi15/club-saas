@@ -11,7 +11,12 @@ import { ClubContext } from '../../context/ClubContext';
 import { ThemeContext } from '../../context/ThemeContext';
 import { getToken } from '../../utils/storage';
 import { clubApi } from '../../utils/api';
-import { uploadFileToClub, pickWebFile, imageFromPickerAsset, iosCompatiblePhotoOptions } from '../../utils/uploadMedia';
+import {
+  uploadFileToClub,
+  pickWebFile,
+  imageFromPickerAsset,
+  waitAfterSystemPicker,
+} from '../../utils/uploadMedia';
 import { normalizeYouTubeWatchUrl } from '../../utils/youtubeUrl';
 import { detectMediaKind, mediaKindIcon, downloadMediaFile, openExternalLink, openYouTubeExternal } from '../../utils/mediaUtils';
 import { pickPaginatedRows } from '../../utils/paginatedApi';
@@ -410,10 +415,12 @@ export default function CoachResourceSendScreen({ navigation }) {
       showAlert('Permiso', 'Necesitamos acceso a tus fotos para continuar.');
       return;
     }
+    // Gain-style: simple picker only. No Compatible mode — that + immediate
+    // ExpoFile upload after UIImagePicker dismiss crashes TestFlight iOS.
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
-      quality: 0.85,
-      ...iosCompatiblePhotoOptions(),
+      allowsEditing: false,
+      quality: 0.5,
     });
     if (result.canceled || !result.assets?.[0]) return;
     const asset = result.assets[0];
@@ -422,7 +429,12 @@ export default function CoachResourceSendScreen({ navigation }) {
       return;
     }
     const { filename, mime } = imageFromPickerAsset(asset, asset.uri);
-    await uploadFile(asset.uri, filename, mime, pickWebFile(asset, result));
+    const webFile = pickWebFile(asset, result);
+    // Let the system picker fully dismiss before touching the file / network.
+    selectFileMode();
+    setPickedLabel(filename);
+    await waitAfterSystemPicker();
+    await uploadFile(asset.uri, filename, mime, webFile);
   };
 
   const pickPdf = async () => {

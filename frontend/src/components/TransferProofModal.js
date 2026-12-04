@@ -7,7 +7,6 @@ import { clubHeaders } from '../screens/athlete/athleteApi';
 import {
   uploadFileToClub,
   pickComprobanteAsset,
-  waitAfterSystemPicker,
   waitForUiIdle,
 } from '../utils/uploadMedia';
 import PaymentPaySummary from './PaymentPaySummary';
@@ -24,6 +23,7 @@ export default function TransferProofModal({
   onError,
 }) {
   const [proofUrl, setProofUrl] = useState('');
+  const [localProof, setLocalProof] = useState(null);
   const [uploading, setUploading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -39,6 +39,7 @@ export default function TransferProofModal({
 
   const reset = () => {
     setProofUrl('');
+    setLocalProof(null);
     setUploading(false);
     setSubmitting(false);
     setPickerOpen(false);
@@ -53,42 +54,33 @@ export default function TransferProofModal({
     onClose?.();
   };
 
+  /** Gain-style: pick only; upload on submit (never right after gallery dismiss). */
   const pickProof = async () => {
     if (pickingRef.current || uploading || submitting) return;
     setUploadError('');
 
-    // Fully hide this Modal before opening the system picker; upload while
-    // still hidden so a dismiss-tap cannot launch a second gallery.
     pickingRef.current = true;
     setPickerOpen(true);
     await waitForUiIdle(Platform.OS === 'ios' ? 900 : 400);
 
     try {
       const picked = await pickComprobanteAsset();
-      await waitAfterSystemPicker();
       if (!picked) return;
-      // Keep local preview immediately so a failed upload does not force a re-pick.
+      setLocalProof(picked);
       setProofUrl(picked.uri);
-      setUploading(true);
-      setPickerOpen(false);
-      const { url } = await uploadFileToClub(clubData, picked.uri, picked.filename, picked.mime, {
-        webFile: picked.webFile,
-      });
-      setProofUrl(url);
     } catch (e) {
-      const message = e.message || 'No se pudo subir la imagen.';
+      const message = e.message || 'No se pudo seleccionar la imagen.';
       setUploadError(message);
       onError?.('Error', message);
     } finally {
       pickingRef.current = false;
       setPickerOpen(false);
-      setUploading(false);
     }
   };
 
   const submitProof = async () => {
     const activePayments = activePaymentsRef.current.length ? activePaymentsRef.current : payments;
-    if (!proofUrl) {
+    if (!localProof?.uri && !proofUrl) {
       onError?.('Falta el comprobante', 'Subí una foto de la transferencia antes de enviar.');
       return;
     }
@@ -98,18 +90,36 @@ export default function TransferProofModal({
     }
 
     setSubmitting(true);
+    setUploading(true);
     try {
+      let cloudUrl = proofUrl;
+      if (localProof?.uri && !String(proofUrl).startsWith('http')) {
+        const { url } = await uploadFileToClub(
+          clubData,
+          localProof.uri,
+          localProof.filename,
+          localProof.mime,
+          { webFile: localProof.webFile },
+        );
+        cloudUrl = url;
+        setProofUrl(url);
+        setLocalProof(null);
+      }
+      if (!cloudUrl || !String(cloudUrl).startsWith('http')) {
+        throw new Error('No se pudo subir el comprobante.');
+      }
+
       const h = await clubHeaders(clubData);
       if (activePayments.length === 1) {
         await clubApi.post(
           `/financial/payments/${activePayments[0]._id}/submit-transfer`,
-          { comprobante: proofUrl },
+          { comprobante: cloudUrl },
           { headers: h },
         );
       } else {
         await clubApi.post(
           '/financial/payments/submit-transfer-bulk',
-          { paymentIds: activePayments.map((p) => p._id), comprobante: proofUrl },
+          { paymentIds: activePayments.map((p) => p._id), comprobante: cloudUrl },
           { headers: h },
         );
       }
@@ -118,6 +128,7 @@ export default function TransferProofModal({
     } catch (e) {
       onError?.('Error', e.response?.data?.message || e.message || 'No se pudo enviar el comprobante.');
     } finally {
+      setUploading(false);
       setSubmitting(false);
     }
   };
