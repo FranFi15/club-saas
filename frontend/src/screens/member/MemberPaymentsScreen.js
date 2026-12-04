@@ -1,5 +1,6 @@
 import React, { useCallback, useContext, useState, useMemo, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, RefreshControl, StatusBar, Linking, SectionList, AppState, ScrollView, Platform } from 'react-native';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, RefreshControl, StatusBar, SectionList, AppState, ScrollView } from 'react-native';
+import { useRoute } from '@react-navigation/native';
 import ClubSpinLoader from '../../components/ClubSpinLoader';
 import ButtonDotsLoader from '../../components/ButtonDotsLoader';
 import { runAfterIosModalDismiss } from '../../utils/iosModalChain';
@@ -17,16 +18,9 @@ import CoachScreenHeader from '../../components/CoachScreenHeader';
 import { MIN_AGE_SELF_PAY } from '../../utils/ageHelper';
 import { useBadgesOptional } from '../../context/BadgeContext';
 import SelectPaymentsModal from '../../components/SelectPaymentsModal';
-import MemberPayFlowModal from '../../components/MemberPayFlowModal';
 import { subscribeMercadoPagoDeepLinks } from '../../utils/mpDeepLinks';
 import DesignCard from '../../components/DesignCard';
 import { formatUserName } from '../../utils/listSort';
-import {
-  pickComprobanteAsset,
-  uploadFileToClub,
-  waitAfterSystemPicker,
-  waitForUiIdle,
-} from '../../utils/uploadMedia';
 
 const MESES = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -42,6 +36,7 @@ const ESTADO_LABEL = {
 };
 
 export default function MemberPaymentsScreen({ navigation }) {
+  const route = useRoute();
   const { clubData } = useContext(ClubContext);
   const { theme, isDarkMode } = useContext(ThemeContext);
   const {
@@ -77,13 +72,6 @@ export default function MemberPaymentsScreen({ navigation }) {
   const [payingSelected, setPayingSelected] = useState(false);
   const [downloadingReciboId, setDownloadingReciboId] = useState(null);
   const [selectModalOpen, setSelectModalOpen] = useState(false);
-  const [payFlowOpen, setPayFlowOpen] = useState(false);
-  const [pendingPayPayments, setPendingPayPayments] = useState([]);
-  const [payFlowProofUrl, setPayFlowProofUrl] = useState('');
-  const [payFlowUploading, setPayFlowUploading] = useState(false);
-  const [payFlowPicking, setPayFlowPicking] = useState(false);
-  const [payFlowForceTransfer, setPayFlowForceTransfer] = useState(false);
-  const [payFlowUploadError, setPayFlowUploadError] = useState('');
   const [alertConfig, setAlertConfig] = useState({
     visible: false,
     title: '',
@@ -162,9 +150,6 @@ export default function MemberPaymentsScreen({ navigation }) {
 
   const pendingMpPaymentIdsRef = useRef([]);
   const syncingMpRef = useRef(false);
-  const pickingProofRef = useRef(false);
-  /** Blocks ghost taps on "Elegir foto" right after returning from the gallery. */
-  const pickBlockedUntilRef = useRef(0);
 
   const syncMercadoPagoPayments = useCallback(
     async ({ mpPaymentId, silent } = {}) => {
@@ -238,91 +223,8 @@ export default function MemberPaymentsScreen({ navigation }) {
 
   const fmt = (n) => `$${(n || 0).toLocaleString('es-AR')}`;
 
+  /** Push a real stack screen so Photos opens from a user tap (no RN Modal). */
   const openPayFlow = (paymentsToPay) => {
-    const payable = (paymentsToPay || []).filter((p) => ['pendiente', 'vencido'].includes(p.estado));
-    if (!payable.length) return;
-    setPendingPayPayments(payable);
-    setPayFlowProofUrl('');
-    setPayFlowUploadError('');
-    setPayFlowUploading(false);
-    setPayFlowPicking(false);
-    setPayFlowForceTransfer(false);
-    setPayFlowOpen(true);
-  };
-
-  /**
-   * Unmount pay Modal → wait → DocumentPicker (not ImagePicker) → JPEG normalize →
-   * reopen with photo → upload. No stack navigation: push+auto-picker still crashed TestFlight.
-   */
-  const pickTransferProofOutsideModal = useCallback(async () => {
-    if (pickingProofRef.current || payFlowUploading) return;
-    if (Date.now() < pickBlockedUntilRef.current) return;
-    pickingProofRef.current = true;
-    setPayFlowForceTransfer(true);
-    setPayFlowPicking(true);
-    setPayFlowUploadError('');
-    setPayFlowOpen(false);
-
-    await new Promise((resolve) => {
-      runAfterIosModalDismiss(resolve, Platform.OS === 'ios' ? 1000 : 200);
-    });
-    await waitForUiIdle(Platform.OS === 'ios' ? 400 : 150);
-
-    let picked = null;
-    try {
-      picked = await pickComprobanteAsset();
-      await waitAfterSystemPicker();
-    } catch (e) {
-      pickBlockedUntilRef.current = Date.now() + 1500;
-      setPayFlowPicking(false);
-      pickingProofRef.current = false;
-      setPayFlowUploadError(e.message || 'No se pudo seleccionar la imagen.');
-      setAlertConfig({
-        visible: true,
-        title: 'Error',
-        message: e.message || 'No se pudo seleccionar la imagen.',
-        onConfirm: () => setAlertConfig((p) => ({ ...p, visible: false })),
-      });
-      setPayFlowOpen(true);
-      return;
-    }
-
-    pickBlockedUntilRef.current = Date.now() + 1500;
-    setPayFlowPicking(false);
-    setPayFlowForceTransfer(true);
-
-    if (!picked?.uri) {
-      pickingProofRef.current = false;
-      setPayFlowOpen(true);
-      return;
-    }
-
-    setPayFlowProofUrl(picked.uri);
-    setPayFlowUploading(true);
-    setPayFlowOpen(true);
-
-    try {
-      const { url } = await uploadFileToClub(clubData, picked.uri, picked.filename, picked.mime, {
-        webFile: picked.webFile,
-      });
-      setPayFlowProofUrl(url);
-      setPayFlowUploadError('');
-    } catch (e) {
-      const message = e.message || 'No se pudo subir la imagen.';
-      setPayFlowUploadError(message);
-      setAlertConfig({
-        visible: true,
-        title: 'Error',
-        message,
-        onConfirm: () => setAlertConfig((p) => ({ ...p, visible: false })),
-      });
-    } finally {
-      setPayFlowUploading(false);
-      pickingProofRef.current = false;
-    }
-  }, [clubData, payFlowUploading]);
-
-  const payPaymentsWithMp = async (paymentsToPay) => {
     const payable = (paymentsToPay || []).filter((p) => ['pendiente', 'vencido'].includes(p.estado));
     if (!payable.length) return;
     if (!isTutor && !puedePagar) {
@@ -332,34 +234,36 @@ export default function MemberPaymentsScreen({ navigation }) {
       );
       return;
     }
-
-    const single = payable.length === 1;
-    if (single) setPayingId(payable[0]._id);
-    else setPayingSelected(true);
-
-    try {
-      const h = await clubHeaders(clubData);
-      const endpoint = single
-        ? '/mercadopago/create-preference-member'
-        : '/mercadopago/create-preference-family';
-      const body = single
-        ? { paymentId: payable[0]._id }
-        : { paymentIds: payable.map((p) => p._id) };
-      const res = await clubApi.post(endpoint, body, { headers: h });
-      const url = res.data.linkDePago;
-      if (!url) {
-        showAlert('Error', 'No pudimos armar el link de pago. Probá de nuevo.');
-        return;
-      }
-      pendingMpPaymentIdsRef.current = payable.map((p) => String(p._id));
-      await Linking.openURL(url);
-    } catch (e) {
-      showAlert('Error', e.response?.data?.message || 'No se pudo iniciar el pago.');
-    } finally {
-      setPayingId(null);
-      setPayingSelected(false);
-    }
+    navigation.navigate('MemberPayFlow', {
+      payments: payable,
+      mercadoPagoReady,
+      datosTransferencia,
+      returnRoute: route.name,
+    });
   };
+
+  // Results coming back from MemberPayFlowScreen.
+  useEffect(() => {
+    const at = route.params?.payFlowResultAt;
+    if (!at) return;
+    const result = route.params?.payFlowResult;
+    const mpIds = route.params?.pendingMpPaymentIds;
+    navigation.setParams({
+      payFlowResultAt: undefined,
+      payFlowResult: undefined,
+      pendingMpPaymentIds: undefined,
+    });
+    if (result === 'transfer_sent') {
+      showAlert(
+        'Enviado',
+        'El comprobante quedó en revisión. Te avisaremos cuando el club confirme el pago.',
+      );
+      reload({ background: true });
+      badges?.refresh?.();
+    } else if (result === 'mp_started' && Array.isArray(mpIds) && mpIds.length) {
+      pendingMpPaymentIdsRef.current = mpIds.map(String);
+    }
+  }, [route.params?.payFlowResultAt, navigation, reload, badges]);
 
   const hijoNameMap = useMemo(() => {
     const map = {};
@@ -380,15 +284,6 @@ export default function MemberPaymentsScreen({ navigation }) {
   const confirmMpPayments = (selected) => {
     setSelectModalOpen(false);
     runAfterIosModalDismiss(() => openPayFlow(selected));
-  };
-
-  const startMercadoPagoFromPending = () => {
-    const pending = pendingPayPayments;
-    setPayFlowOpen(false);
-    setPendingPayPayments([]);
-    runAfterIosModalDismiss(() => {
-      payPaymentsWithMp(pending);
-    });
   };
 
   const downloadRecibo = async (payment) => {
@@ -818,54 +713,6 @@ export default function MemberPaymentsScreen({ navigation }) {
         />
       ) : null}
 
-      {/* Unmount while picking so no RN Modal VC exists under UIImagePicker (TestFlight). */}
-      {!payFlowPicking ? (
-        <MemberPayFlowModal
-          visible={payFlowOpen}
-          onClose={() => {
-            if (pickingProofRef.current || payFlowPicking || payFlowUploading) return;
-            setPayFlowOpen(false);
-            setPendingPayPayments([]);
-            setPayFlowProofUrl('');
-            setPayFlowUploadError('');
-            setPayFlowUploading(false);
-            setPayFlowPicking(false);
-            setPayFlowForceTransfer(false);
-          }}
-          mercadoPagoReady={mercadoPagoReady}
-          datosTransferencia={datosTransferencia}
-          onSelectMercadoPago={startMercadoPagoFromPending}
-          payments={pendingPayPayments}
-          clubData={clubData}
-          theme={theme}
-          primaryColor={colorMarca}
-          getLineLabel={mpPaymentLabel}
-          onRequestPickProof={pickTransferProofOutsideModal}
-          proofUrl={payFlowProofUrl}
-          uploading={payFlowUploading}
-          uploadError={payFlowUploadError}
-          preferTransferStep={payFlowForceTransfer}
-          onSuccess={() => {
-            showAlert(
-              'Enviado',
-              'El comprobante quedó en revisión. Te avisaremos cuando el club confirme el pago.',
-            );
-            setPayFlowProofUrl('');
-            reload({ background: true });
-            badges?.refresh?.();
-          }}
-          onError={showAlert}
-        />
-      ) : null}
-
-      {!payFlowOpen && (payFlowPicking || payFlowUploading) ? (
-        <View style={styles.pickOverlay} pointerEvents="auto">
-          <ClubSpinLoader size={56} />
-          <Text style={styles.pickOverlayTxt}>
-            {payFlowUploading ? 'Subiendo comprobante…' : 'Abrí la galería…'}
-          </Text>
-        </View>
-      ) : null}
     </SafeAreaView>
   );
 }
@@ -956,13 +803,4 @@ const styles = StyleSheet.create({
     maxWidth: 140,
   },
   filterPillTxt: { fontSize: 13, fontWeight: '700' },
-  pickOverlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(15,23,42,0.45)',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 14,
-    zIndex: 50,
-  },
-  pickOverlayTxt: { color: '#fff', fontSize: 15, fontWeight: '700' },
 });

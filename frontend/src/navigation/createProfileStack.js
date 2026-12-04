@@ -4,7 +4,7 @@ import { fadeStackScreenOptions } from './screenFade';
 import EditProfileScreen from '../screens/profile/EditProfileScreen';
 import MemberClubEntryScreen from '../screens/member/MemberClubEntryScreen';
 import MemberPaymentsScreen from '../screens/member/MemberPaymentsScreen';
-import TransferProofPickScreen from '../screens/member/TransferProofPickScreen';
+import MemberPayFlowScreen from '../screens/member/MemberPayFlowScreen';
 
 const Stack = createNativeStackNavigator();
 
@@ -18,9 +18,9 @@ export function createProfileStack(MainScreen, mainRouteName = 'ProfileMain') {
         <Stack.Screen name="ClubEntryQr" component={MemberClubEntryScreen} />
         <Stack.Screen name="MemberPayments" component={MemberPaymentsScreen} />
         <Stack.Screen
-          name="TransferProofPick"
-          component={TransferProofPickScreen}
-          options={{ gestureEnabled: false, headerShown: false }}
+          name="MemberPayFlow"
+          component={MemberPayFlowScreen}
+          options={{ headerShown: false, animation: 'slide_from_bottom' }}
         />
       </Stack.Navigator>
     );

@@ -37,7 +37,7 @@ import FinanzasScreen from '../screens/admin/FinanzasScreen';
 import AdminProfileScreen from '../screens/admin/AdminProfileScreen';
 import EditProfileScreen from '../screens/profile/EditProfileScreen';
 import MemberPaymentsScreen from '../screens/member/MemberPaymentsScreen';
-import TransferProofPickScreen from '../screens/member/TransferProofPickScreen';
+import MemberPayFlowScreen from '../screens/member/MemberPayFlowScreen';
 import MemberClubEntryScreen from '../screens/member/MemberClubEntryScreen';
 import { tabPressResetToRoot } from './tabPressResetToRoot';
 import { useBadges } from '../context/BadgeContext';
@@ -137,9 +137,9 @@ function PerfilStackNavigator() {
       <PerfilStack.Screen name="ClubEntryQr" component={MemberClubEntryScreen} />
       <PerfilStack.Screen name="MemberPayments" component={MemberPaymentsScreen} />
       <PerfilStack.Screen
-        name="TransferProofPick"
-        component={TransferProofPickScreen}
-        options={{ gestureEnabled: false, headerShown: false }}
+        name="MemberPayFlow"
+        component={MemberPayFlowScreen}
+        options={{ headerShown: false, animation: 'slide_from_bottom' }}
       />
     </PerfilStack.Navigator>
   );

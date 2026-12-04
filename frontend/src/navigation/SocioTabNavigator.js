@@ -11,7 +11,7 @@ import { ThemeContext } from '../context/ThemeContext';
 import { MemberContext } from '../context/MemberContext';
 import AthleteNewsScreen from '../screens/athlete/AthleteNewsScreen';
 import MemberPaymentsScreen from '../screens/member/MemberPaymentsScreen';
-import TransferProofPickScreen from '../screens/member/TransferProofPickScreen';
+import MemberPayFlowScreen from '../screens/member/MemberPayFlowScreen';
 import MemberClubEntryScreen from '../screens/member/MemberClubEntryScreen';
 import MemberMediaViewerScreen from '../screens/member/MemberMediaViewerScreen';
 import EditProfileScreen from '../screens/profile/EditProfileScreen';
@@ -58,9 +58,9 @@ function SocioProfileStack() {
       <Stack.Screen name="ProfileMain" component={SocioProfileScreen} />
       <Stack.Screen name="SocioPayments" component={MemberPaymentsScreen} />
       <Stack.Screen
-        name="TransferProofPick"
-        component={TransferProofPickScreen}
-        options={{ gestureEnabled: false, headerShown: false }}
+        name="MemberPayFlow"
+        component={MemberPayFlowScreen}
+        options={{ headerShown: false, animation: 'slide_from_bottom' }}
       />
       <Stack.Screen name="MemberAlquiler" component={MemberAlquilerScreen} />
       <Stack.Screen name="ChatInbox" component={ChatInboxScreen} />

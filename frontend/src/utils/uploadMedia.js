@@ -1,7 +1,6 @@
 import { AppState, Platform } from 'react-native';
 import * as LegacyFileSystem from 'expo-file-system/legacy';
 import { File as ExpoFile, UploadType } from 'expo-file-system';
-import * as DocumentPicker from 'expo-document-picker';
 import * as ImageManipulator from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { clubApi } from './api';
@@ -109,29 +108,31 @@ export async function normalizeComprobanteImage(uri) {
 }
 
 /**
- * Pick a payment-proof image. Caller must fully hide any RN Modal first.
- * Native uses DocumentPicker (UIDocumentPicker / SAF) — ImagePicker after an RN Modal
- * still crashes release iOS even from a stack screen. Web keeps ImagePicker.
- * Always normalizes to JPEG on native before returning.
+ * Pick a payment-proof image from the system gallery.
+ * Must be called from a stack screen on a user tap (never under an RN Modal).
+ * Native results are normalized to JPEG for stable preview/upload.
  * @returns {{ uri, filename, mime, webFile? } | null}
  */
 export async function pickComprobanteAsset() {
   if (comprobantePickInFlight) return null;
   comprobantePickInFlight = true;
   try {
+    const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (status !== 'granted') {
+      throw new Error('Necesitamos acceso a tus fotos para subir el comprobante.');
+    }
+
+    const result = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      allowsEditing: false,
+      quality: 0.7,
+      exif: false,
+      ...iosCompatiblePhotoOptions(),
+    });
+    if (result.canceled || !result.assets?.[0]) return null;
+    const asset = result.assets[0];
+
     if (Platform.OS === 'web') {
-      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (status !== 'granted') {
-        throw new Error('Necesitamos acceso a tus fotos para subir el comprobante.');
-      }
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        allowsEditing: false,
-        quality: 0.7,
-        exif: false,
-      });
-      if (result.canceled || !result.assets?.[0]) return null;
-      const asset = result.assets[0];
       const { filename, mime } = imageFromPickerAsset(asset, asset.uri);
       return {
         uri: asset.uri,
@@ -141,14 +142,6 @@ export async function pickComprobanteAsset() {
       };
     }
 
-    // Single image/* type — multiple UTTypes have caused double-present on iOS.
-    const result = await DocumentPicker.getDocumentAsync({
-      type: 'image/*',
-      copyToCacheDirectory: true,
-      multiple: false,
-    });
-    if (result.canceled || !result.assets?.length) return null;
-    const asset = result.assets[0];
     return normalizeComprobanteImage(asset.uri);
   } finally {
     comprobantePickInFlight = false;

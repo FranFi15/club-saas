@@ -8,8 +8,8 @@ import AthleteCourtMetricDetailScreen from '../screens/athlete/AthleteCourtMetri
 import CoachSessionStatsScreen from '../screens/coach/CoachSessionStatsScreen';
 import MemberClubEntryScreen from '../screens/member/MemberClubEntryScreen';
 import MemberPaymentsScreen from '../screens/member/MemberPaymentsScreen';
+import MemberPayFlowScreen from '../screens/member/MemberPayFlowScreen';
 import MemberAlquilerScreen from '../screens/member/MemberAlquilerScreen';
-import TransferProofPickScreen from '../screens/member/TransferProofPickScreen';
 
 const Stack = createNativeStackNavigator();
 
@@ -19,9 +19,9 @@ export default function TutorProfileStackNav() {
       <Stack.Screen name="ProfileMain" component={TutorProfileScreen} />
       <Stack.Screen name="TutorPayments" component={MemberPaymentsScreen} />
       <Stack.Screen
-        name="TransferProofPick"
-        component={TransferProofPickScreen}
-        options={{ gestureEnabled: false, headerShown: false }}
+        name="MemberPayFlow"
+        component={MemberPayFlowScreen}
+        options={{ headerShown: false, animation: 'slide_from_bottom' }}
       />
       <Stack.Screen name="MemberAlquiler" component={MemberAlquilerScreen} />
       <Stack.Screen name="EditProfile" component={EditProfileScreen} />
