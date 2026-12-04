@@ -181,9 +181,7 @@ const userSchema = new mongoose.Schema({
 
 }, { timestamps: true });
 
-// Unicidad por club DB (email ya va unique en el path; dni sparse evita choques entre vacíos)
-userSchema.index({ email: 1 }, { unique: true });
-userSchema.index({ dni: 1 }, { unique: true, sparse: true });
+// email / dni unique indexes come from the path options above (do not redeclare here)
 userSchema.index({ tutorPrincipal: 1, rol: 1 });
 userSchema.index({ tutores: 1, rol: 1 });
 userSchema.index({ rol: 1, estado: 1 });
