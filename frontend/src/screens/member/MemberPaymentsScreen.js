@@ -68,8 +68,9 @@ export default function MemberPaymentsScreen({ navigation }) {
   );
   /** Tutor: 'all' | atletaId */
   const [cuotasFilterId, setCuotasFilterId] = useState('all');
-  /** Periodo: 'all' | 'YYYY-M' (ej. 2026-3) */
-  const [periodKey, setPeriodKey] = useState('all');
+  /** Periodo tipo Finanzas: un mes a la vez con flechas. */
+  const [mes, setMes] = useState(() => new Date().getMonth() + 1);
+  const [anio, setAnio] = useState(() => new Date().getFullYear());
   const [payingId, setPayingId] = useState(null);
   const [payingSelected, setPayingSelected] = useState(false);
   const [downloadingReciboId, setDownloadingReciboId] = useState(null);
@@ -412,45 +413,35 @@ export default function MemberPaymentsScreen({ navigation }) {
   }, [isTutor, tutorSelf, tutorHijos]);
 
   const filterIsAll = !isTutor || cuotasFilterId === 'all';
-  const periodIsAll = periodKey === 'all';
   const filteredPayee = useMemo(() => {
     if (filterIsAll) return null;
     return tutorPayees.find((h) => String(h._id) === String(cuotasFilterId)) || null;
   }, [filterIsAll, tutorPayees, cuotasFilterId]);
 
+  const chgMonth = useCallback((delta) => {
+    let nextMes = mes + delta;
+    let nextAnio = anio;
+    while (nextMes < 1) {
+      nextMes += 12;
+      nextAnio -= 1;
+    }
+    while (nextMes > 12) {
+      nextMes -= 12;
+      nextAnio += 1;
+    }
+    setMes(nextMes);
+    setAnio(nextAnio);
+  }, [mes, anio]);
+
   const matchesPeriod = useCallback(
-    (p) => {
-      if (periodIsAll) return true;
-      const [y, m] = String(periodKey).split('-').map(Number);
-      return Number(p.anio) === y && Number(p.mes) === m;
-    },
-    [periodIsAll, periodKey],
+    (p) => Number(p.anio) === anio && Number(p.mes) === mes,
+    [anio, mes],
   );
 
-  const periodOptions = useMemo(() => {
-    const source = isTutor ? familyData?.payments || [] : list || [];
-    const map = new Map();
-    for (const p of source) {
-      const mes = Number(p.mes) || 0;
-      const anio = Number(p.anio) || 0;
-      if (!mes || !anio) continue;
-      const key = `${anio}-${mes}`;
-      if (!map.has(key)) map.set(key, { key, mes, anio, label: `${MESES[mes - 1]} ${anio}` });
-    }
-    return [...map.values()].sort((a, b) => b.anio - a.anio || b.mes - a.mes);
-  }, [isTutor, familyData?.payments, list]);
-
-  useEffect(() => {
-    if (periodIsAll) return;
-    if (!periodOptions.some((o) => o.key === periodKey)) {
-      setPeriodKey('all');
-    }
-  }, [periodIsAll, periodKey, periodOptions]);
-
-  const filteredMemberList = useMemo(() => {
-    if (periodIsAll) return list;
-    return (list || []).filter(matchesPeriod);
-  }, [list, periodIsAll, matchesPeriod]);
+  const filteredMemberList = useMemo(
+    () => (list || []).filter(matchesPeriod),
+    [list, matchesPeriod],
+  );
 
   const tutorSections = useMemo(() => {
     if (!isTutor || !tutorPayees.length) return [];
@@ -480,12 +471,6 @@ export default function MemberPaymentsScreen({ navigation }) {
   }, [familyData?.impagas, filterIsAll, cuotasFilterId, matchesPeriod]);
 
   const visibleStats = useMemo(() => {
-    const needsLocal =
-      isTutor
-        ? !filterIsAll || !periodIsAll
-        : !periodIsAll;
-    if (!needsLocal) return stats;
-
     const rows = isTutor
       ? (familyData?.payments || []).filter((p) => {
           if (!matchesPeriod(p)) return false;
@@ -504,16 +489,7 @@ export default function MemberPaymentsScreen({ navigation }) {
       if (p.estado === 'vencido') cuotasVencidas += 1;
     }
     return { totalPagado, totalPendiente, cuotasVencidas };
-  }, [
-    isTutor,
-    filterIsAll,
-    periodIsAll,
-    cuotasFilterId,
-    familyData?.payments,
-    list,
-    matchesPeriod,
-    stats,
-  ]);
+  }, [isTutor, filterIsAll, cuotasFilterId, familyData?.payments, list, matchesPeriod]);
 
   const payCtaLabel = useMemo(() => {
     const n = scopedImpagas.length;
@@ -621,6 +597,29 @@ export default function MemberPaymentsScreen({ navigation }) {
         kicker="Finanzas"
         title={isSocio ? 'Cuota social' : 'Cuotas'}
         subtitle={subtitle}
+        footer={
+          <View style={styles.monthRow}>
+            <TouchableOpacity
+              style={styles.monthNavBtn}
+              onPress={() => chgMonth(-1)}
+              accessibilityLabel="Mes anterior"
+              hitSlop={8}
+            >
+              <Ionicons name="chevron-back" size={18} color="#fff" />
+            </TouchableOpacity>
+            <Text style={styles.monthNavText} numberOfLines={1}>
+              {MESES[mes - 1]} {anio}
+            </Text>
+            <TouchableOpacity
+              style={styles.monthNavBtn}
+              onPress={() => chgMonth(1)}
+              accessibilityLabel="Mes siguiente"
+              hitSlop={8}
+            >
+              <Ionicons name="chevron-forward" size={18} color="#fff" />
+            </TouchableOpacity>
+          </View>
+        }
         onBack={() => {
           // Prefer stack history inside Perfil. If Cuotas is the nested root
           // (cross-tab navigate without initial:false), goBack() would leave the
@@ -689,64 +688,6 @@ export default function MemberPaymentsScreen({ navigation }) {
         </View>
       ) : null}
 
-      {periodOptions.length > 0 ? (
-        <View
-          style={[
-            styles.filterWrap,
-            {
-              borderBottomColor: theme.border,
-              borderBottomWidth: StyleSheet.hairlineWidth,
-            },
-          ]}
-        >
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.filterRow}
-          >
-            <TouchableOpacity
-              style={[
-                styles.filterPill,
-                {
-                  borderColor: periodIsAll ? colorMarca : theme.border,
-                  backgroundColor: periodIsAll ? colorMarca + '22' : theme.surface,
-                },
-              ]}
-              onPress={() => setPeriodKey('all')}
-              accessibilityRole="button"
-              accessibilityState={{ selected: periodIsAll }}
-            >
-              <Text style={[styles.filterPillTxt, { color: periodIsAll ? colorMarca : theme.text }]}>
-                Todos los meses
-              </Text>
-            </TouchableOpacity>
-            {periodOptions.map((opt) => {
-              const on = periodKey === opt.key;
-              return (
-                <TouchableOpacity
-                  key={opt.key}
-                  style={[
-                    styles.filterPill,
-                    {
-                      borderColor: on ? colorMarca : theme.border,
-                      backgroundColor: on ? colorMarca + '22' : theme.surface,
-                      maxWidth: 160,
-                    },
-                  ]}
-                  onPress={() => setPeriodKey(opt.key)}
-                  accessibilityRole="button"
-                  accessibilityState={{ selected: on }}
-                >
-                  <Text style={[styles.filterPillTxt, { color: on ? colorMarca : theme.text }]} numberOfLines={1}>
-                    {opt.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-        </View>
-      ) : null}
-
       {!isTutor && !puedePagar && profile && (
         <View style={[styles.infoBox, { backgroundColor: colorMarca + '15', borderColor: colorMarca }]}>
           <Ionicons name="information-circle-outline" size={22} color={colorMarca} />
@@ -784,7 +725,7 @@ export default function MemberPaymentsScreen({ navigation }) {
               }
               ListEmptyComponent={
                 <Text style={[styles.empty, { color: theme.textMuted }]}>
-                  {periodIsAll ? 'No hay cuotas registradas.' : 'No hay cuotas en ese mes.'}
+                  No hay cuotas en {MESES[mes - 1]} {anio}.
                 </Text>
               }
             />
@@ -801,9 +742,7 @@ export default function MemberPaymentsScreen({ navigation }) {
               ListEmptyComponent={
                 showCuotas ? (
                   <Text style={[styles.empty, { color: theme.textMuted }]}>
-                    {periodIsAll
-                      ? 'No hay cuotas registradas.'
-                      : 'No hay cuotas en ese mes.'}
+                    No hay cuotas en {MESES[mes - 1]} {anio}.
                   </Text>
                 ) : null
               }
@@ -924,4 +863,22 @@ const styles = StyleSheet.create({
     maxWidth: 140,
   },
   filterPillTxt: { fontSize: 13, fontWeight: '700' },
+  monthRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    backgroundColor: 'rgba(255,255,255,0.14)',
+    borderRadius: 10,
+    paddingVertical: 4,
+    paddingHorizontal: 6,
+    marginTop: 2,
+  },
+  monthNavBtn: { padding: 4 },
+  monthNavText: {
+    color: '#fff',
+    fontSize: 13,
+    fontWeight: '700',
+    minWidth: 108,
+    textAlign: 'center',
+  },
 });
