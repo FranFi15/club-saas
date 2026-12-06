@@ -24,6 +24,7 @@ import {
     getTutorFamilyPayments,
     getAtletaPayments,
     getPaymentReceipt,
+    getBulkPaymentReceipt,
     getSiblings,
     applySiblingDiscount,
     syncSiblingDiscounts,
@@ -110,6 +111,12 @@ router.post(
     submitBulkTransferProof,
 );
 router.patch('/payments/pay-bulk', protect, authorize('admin_club', 'administrativo'), registerBulkManualPayment);
+router.post(
+    '/payments/recibo-bulk',
+    protect,
+    authorize('admin_club', 'dirigente', 'administrativo'),
+    getBulkPaymentReceipt,
+);
 router.post(
     '/payments/:id/submit-transfer',
     protect,

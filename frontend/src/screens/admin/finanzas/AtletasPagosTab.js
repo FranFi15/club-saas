@@ -71,6 +71,7 @@ function AthleteActionsMenu({
 
   const { atleta, payments: cuotas } = item || { atleta: null, payments: [] };
   const payables = cuotas.filter((p) => ['pendiente', 'vencido'].includes(p.estado));
+  const paid = cuotas.filter((p) => p.estado === 'pagado');
   const canPay = payables.length > 0;
   const nombre = formatUserName(atleta);
 
@@ -120,13 +121,15 @@ function AthleteActionsMenu({
             >
               <Ionicons name="cash-outline" size={20} color={canPay ? '#10b981' : theme.textMuted} />
               <Text style={[styles.menuItemText, { color: canPay ? theme.text : theme.textMuted }]}>
-                {payables.length > 1 ? `Pagar (${payables.length})` : 'Pagar'}
+                {payables.length > 1 ? `Pagar varias (${payables.length})` : 'Pagar'}
               </Text>
             </TouchableOpacity>
           ) : null}
           <TouchableOpacity style={styles.menuItem} onPress={handleHistory} activeOpacity={0.75}>
             <Ionicons name="time-outline" size={20} color={theme.text} />
-            <Text style={[styles.menuItemText, { color: theme.text }]}>Historial</Text>
+            <Text style={[styles.menuItemText, { color: theme.text }]}>
+              {paid.length > 1 ? 'Historial / comprobante conjunto' : 'Historial'}
+            </Text>
           </TouchableOpacity>
           {onAdvance ? (
             <TouchableOpacity style={styles.menuItem} onPress={handleAdvance} activeOpacity={0.75}>

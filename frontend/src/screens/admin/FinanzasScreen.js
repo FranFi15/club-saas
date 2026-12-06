@@ -1905,6 +1905,14 @@ export default function FinanzasScreen({ route }) {
         primaryColor={cc}
         refreshKey={historyRefresh}
         onPay={canRunPeriodActions ? (p) => openPayModal(p, historyAtleta) : undefined}
+        onSelectPayments={
+          canRunPeriodActions
+            ? (cuotas, subtitle, hijos) => {
+                setHistoryModal(false);
+                openSelectPayments(cuotas, subtitle, hijos || (historyAtleta ? [historyAtleta] : []));
+              }
+            : undefined
+        }
         onDeletePayment={canRunPeriodActions ? deleteHistoryPayment : undefined}
         onAdvance={
           canRunPeriodActions

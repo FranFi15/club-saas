@@ -31,7 +31,12 @@ import {
 } from '../services/autoPaymentGeneration.service.js';
 import { parsePageLimit, paginationMeta, buildAthleteSearchFilter, buildUserSearchFilter } from '../utils/pagination.js';
 import { sendCuotaReminders } from '../services/cuotaReminders.service.js';
-import { ensurePaymentReceipt, queuePaymentReceipt, buildPaymentReceiptPdf } from '../services/paymentReceipt.service.js';
+import {
+    ensurePaymentReceipt,
+    queuePaymentReceipt,
+    buildPaymentReceiptPdf,
+    buildBulkPaymentReceiptPdf,
+} from '../services/paymentReceipt.service.js';
 import {
     CLIENT_USER_ROLES,
     normalizeUserRoles,
@@ -1933,6 +1938,35 @@ const getPaymentReceipt = asyncHandler(async (req, res) => {
     });
 });
 
+// @desc    PDF único con varias cuotas pagadas (impresión presencial)
+// @route   POST /api/financial/payments/recibo-bulk
+const getBulkPaymentReceipt = asyncHandler(async (req, res) => {
+    const ids = Array.isArray(req.body?.paymentIds) ? req.body.paymentIds : [];
+    if (!ids.length) {
+        res.status(400);
+        throw new Error('Seleccioná al menos una cuota pagada.');
+    }
+
+    const { Payment } = req.models;
+    const lean = await Payment.find({ _id: { $in: ids } }).select('atleta estado').lean();
+    if (!lean.length) {
+        res.status(404);
+        throw new Error('Cuotas no encontradas.');
+    }
+
+    const atletaIds = [...new Set(lean.map((p) => String(p.atleta)))];
+    for (const atletaId of atletaIds) {
+        await assertMemberCanViewAtletaPayments(req, atletaId);
+    }
+
+    const { base64, filename, mimeType } = await buildBulkPaymentReceiptPdf(req.models, ids, {
+        clubIdentifier: req.clubIdentifier,
+        clubNombre: req.clubIdentifier || 'Club',
+    });
+
+    res.json({ filename, mimeType, base64 });
+});
+
 // @desc    Editar un plan (Ideal para actualizar precios)
 // @route   PUT /api/financial/plans/:id
 const updatePlan = asyncHandler(async (req, res) => {
@@ -2027,6 +2061,7 @@ export {
     getTutorFamilyPayments,
     getAtletaPayments,
     getPaymentReceipt,
+    getBulkPaymentReceipt,
     updatePlan,
     deletePlan,
     reactivatePlan,

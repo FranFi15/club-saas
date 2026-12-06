@@ -16,15 +16,20 @@ const MESES = [
   'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
 ];
 
-const EST_COLOR = { pendiente: '#f59e0b', pagado: '#10b981', vencido: '#ef4444' };
+const EST_COLOR = {
+  pendiente: '#f59e0b',
+  pagado: '#10b981',
+  vencido: '#ef4444',
+  en_revision: '#6366f1',
+};
 
 function fmtMoney(n) {
   return `$${(n || 0).toLocaleString('es-AR')}`;
 }
 
 /**
- * Lista de cuotas pendientes/vencidas con checkboxes.
- * onConfirm(selected) al pulsar Continuar.
+ * Lista de cuotas con checkboxes.
+ * onConfirm(selected) al pulsar Continuar / etiqueta custom.
  */
 export default function SelectPaymentsModal({
   visible,
@@ -37,21 +42,33 @@ export default function SelectPaymentsModal({
   primaryColor,
   onConfirm,
   onDismiss,
+  allowedEstados = ['pendiente', 'vencido'],
+  confirmLabel = 'Continuar',
+  emptyText = 'No hay cuotas pendientes o vencidas.',
+  summaryLabel = 'a cobrar',
+  initiallyAllSelected = true,
 }) {
   const [selected, setSelected] = useState({});
 
   useEffect(() => {
     if (!visible) return;
     const map = {};
-    payments.forEach((p) => {
-      map[String(p._id)] = true;
-    });
+    if (initiallyAllSelected) {
+      payments.forEach((p) => {
+        if (!allowedEstados.length || allowedEstados.includes(p.estado)) {
+          map[String(p._id)] = true;
+        }
+      });
+    }
     setSelected(map);
-  }, [visible, payments]);
+  }, [visible, payments, allowedEstados, initiallyAllSelected]);
 
   const filtered = useMemo(
-    () => payments.filter((p) => ['pendiente', 'vencido'].includes(p.estado)),
-    [payments],
+    () =>
+      payments.filter((p) =>
+        allowedEstados.length ? allowedEstados.includes(p.estado) : true,
+      ),
+    [payments, allowedEstados],
   );
 
   const selectedList = useMemo(
@@ -113,7 +130,7 @@ export default function SelectPaymentsModal({
           ) : null}
 
           {filtered.length === 0 ? (
-            <Text style={[styles.empty, { color: theme.textMuted }]}>No hay cuotas pendientes o vencidas.</Text>
+            <Text style={[styles.empty, { color: theme.textMuted }]}>{emptyText}</Text>
           ) : (
             <>
               <TouchableOpacity onPress={selectAll} style={{ alignSelf: 'flex-start', marginBottom: 10 }}>
@@ -179,7 +196,7 @@ export default function SelectPaymentsModal({
               </ScrollView>
 
               <Text style={[styles.count, { color: theme.textMuted }]}>
-                {selectedList.length} seleccionada{selectedList.length === 1 ? '' : 's'} · a cobrar{' '}
+                {selectedList.length} seleccionada{selectedList.length === 1 ? '' : 's'} · {summaryLabel}{' '}
                 {fmtMoney(total)}
                 {totalDto > 0
                   ? ` (−${fmtMoney(totalDto)} dto${
@@ -193,7 +210,7 @@ export default function SelectPaymentsModal({
                 onPress={() => selectedList.length && onConfirm(selectedList)}
                 disabled={!selectedList.length}
               >
-                <Text style={styles.primaryTxt}>Continuar</Text>
+                <Text style={styles.primaryTxt}>{confirmLabel}</Text>
               </TouchableOpacity>
             </>
           )}

@@ -1,13 +1,14 @@
-import React, { useEffect, useState, useCallback, useContext } from 'react';
+import React, { useEffect, useState, useCallback, useContext, useMemo } from 'react';
 import { View, Text, Modal, TouchableOpacity, FlatList, StyleSheet, Platform } from 'react-native';
 import ClubSpinLoader from '../../../components/ClubSpinLoader';
 import ButtonDotsLoader from '../../../components/ButtonDotsLoader';
 import { Ionicons } from '@expo/vector-icons';
 import { clubApi } from '../../../utils/api';
-import { downloadPaymentReceipt } from '../../../utils/paymentReceipt';
+import { downloadPaymentReceipt, downloadBulkPaymentReceipt } from '../../../utils/paymentReceipt';
 import { MN, EST_COLOR, fmtMoney, metodoPagoLabel, metodoPagoIcon, contrastOutlineBtn } from './finanzasConstants';
 import DesignCard from '../../../components/DesignCard';
 import CustomAlert from '../../../components/CustomAlert';
+import SelectPaymentsModal from '../../../components/SelectPaymentsModal';
 import { ThemeContext } from '../../../context/ThemeContext';
 import { formatUserName } from '../../../utils/listSort';
 
@@ -25,6 +26,7 @@ export default function PaymentHistoryModal({
   theme,
   primaryColor,
   onPay,
+  onSelectPayments,
   onDeletePayment,
   onAdvance,
   onPastCuotas,
@@ -40,6 +42,8 @@ export default function PaymentHistoryModal({
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(false);
   const [downloadingId, setDownloadingId] = useState(null);
+  const [bulkReciboBusy, setBulkReciboBusy] = useState(false);
+  const [selectReciboOpen, setSelectReciboOpen] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
   const [alertConfig, setAlertConfig] = useState({
     visible: false,
@@ -115,15 +119,53 @@ export default function PaymentHistoryModal({
   };
 
   const downloadRecibo = async (payment) => {
-    if (!payment?._id || downloadingId) return;
+    if (!payment?._id || downloadingId || bulkReciboBusy) return;
     setDownloadingId(payment._id);
     try {
       const h = await getHeaders();
       await downloadPaymentReceipt({ paymentId: payment._id, headers: h });
     } catch (e) {
-      console.warn('recibo', e?.response?.data || e.message);
+      showAlert('Error', e?.response?.data?.message || e.message || 'No se pudo generar el comprobante.');
     } finally {
       setDownloadingId(null);
+    }
+  };
+
+  const paidPayments = useMemo(
+    () => (payments || []).filter((p) => p.estado === 'pagado'),
+    [payments],
+  );
+  const payablePayments = useMemo(
+    () => (payments || []).filter((p) => canPayPayment(p)),
+    [payments],
+  );
+
+  const openMultiPay = () => {
+    if (!payablePayments.length || !onSelectPayments) return;
+    const nombre = atleta ? formatUserName(atleta) : '';
+    const list = payablePayments;
+    const athletes = atleta ? [atleta] : [];
+    onClose();
+    setTimeout(
+      () => onSelectPayments(list, nombre, athletes),
+      Platform.OS === 'ios' ? 380 : 80,
+    );
+  };
+
+  const confirmBulkRecibo = async (selected) => {
+    if (!selected?.length || bulkReciboBusy) return;
+    setSelectReciboOpen(false);
+    setBulkReciboBusy(true);
+    try {
+      const h = await getHeaders();
+      await downloadBulkPaymentReceipt({
+        paymentIds: selected.map((p) => p._id),
+        headers: h,
+      });
+    } catch (e) {
+      showAlert('Error', e?.response?.data?.message || e.message || 'No se pudo generar el comprobante.');
+    } finally {
+      setBulkReciboBusy(false);
     }
   };
 
@@ -352,6 +394,46 @@ export default function PaymentHistoryModal({
           </View>
           {nombre ? <Text style={[styles.sub, { color: theme.textMuted }]}>{nombre}</Text> : null}
 
+          {(payablePayments.length > 1 && onSelectPayments) || paidPayments.length > 1 ? (
+            <View style={styles.bulkActions}>
+              {payablePayments.length > 1 && onSelectPayments ? (
+                <TouchableOpacity
+                  style={[styles.bulkBtn, { borderColor: '#10b981', backgroundColor: '#10b98114' }]}
+                  onPress={openMultiPay}
+                  accessibilityRole="button"
+                  accessibilityLabel="Pagar varias cuotas"
+                >
+                  <Ionicons name="cash-outline" size={16} color="#10b981" />
+                  <Text style={[styles.bulkBtnTxt, { color: '#10b981' }]}>
+                    Pagar varias ({payablePayments.length})
+                  </Text>
+                </TouchableOpacity>
+              ) : null}
+              {paidPayments.length > 1 ? (
+                <TouchableOpacity
+                  style={[
+                    styles.bulkBtn,
+                    contrastOutlineBtn(theme, isDarkMode),
+                    { opacity: bulkReciboBusy ? 0.6 : 1 },
+                  ]}
+                  onPress={() => setSelectReciboOpen(true)}
+                  disabled={bulkReciboBusy}
+                  accessibilityRole="button"
+                  accessibilityLabel="Comprobante de varias cuotas"
+                >
+                  {bulkReciboBusy ? (
+                    <ClubSpinLoader size={22} />
+                  ) : (
+                    <>
+                      <Ionicons name="document-text-outline" size={16} color={theme.text} />
+                      <Text style={[styles.bulkBtnTxt, { color: theme.text }]}>Comprobante conjunto</Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+              ) : null}
+            </View>
+          ) : null}
+
           {loading && payments.length === 0 ? (
             <ClubSpinLoader size={40} style={{ marginVertical: 24 }} />
           ) : (
@@ -396,6 +478,21 @@ export default function PaymentHistoryModal({
             </>
           )}
         </View>
+        <SelectPaymentsModal
+          visible={selectReciboOpen}
+          onClose={() => setSelectReciboOpen(false)}
+          title="Comprobante conjunto"
+          subtitle="Elegí las cuotas pagadas para un solo PDF"
+          payments={paidPayments}
+          allowedEstados={['pagado']}
+          confirmLabel="Generar PDF"
+          emptyText="No hay cuotas pagadas."
+          summaryLabel="total"
+          theme={theme}
+          primaryColor={primaryColor}
+          onConfirm={confirmBulkRecibo}
+        />
+
         <CustomAlert
           embedded
           visible={alertConfig.visible}
@@ -440,7 +537,23 @@ const styles = StyleSheet.create({
   },
   advanceBtnTxt: { fontSize: 12, fontWeight: '800' },
   title: { fontSize: 18, fontWeight: '800', flex: 1 },
-  sub: { fontSize: 14, marginBottom: 12 },
+  sub: { fontSize: 14, marginBottom: 8 },
+  bulkActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    marginBottom: 12,
+  },
+  bulkBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  bulkBtnTxt: { fontSize: 12, fontWeight: '700' },
   statsRow: { flexDirection: 'row', gap: 10, marginBottom: 12 },
   statCard: { flex: 1, marginBottom: 0 },
   statInner: { alignItems: 'center', paddingHorizontal: 12, paddingTop: 12, paddingBottom: 12 },

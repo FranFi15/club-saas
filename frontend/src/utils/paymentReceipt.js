@@ -5,12 +5,7 @@ import { clubApi } from './api';
  * Descarga el comprobante PDF vía API autenticada (base64) y lo abre/guarda.
  * Evita 401 de Cloudinary al abrir la URL en una pestaña nueva.
  */
-export async function downloadPaymentReceipt({ paymentId, headers, onError }) {
-  const { data } = await clubApi.get(`/financial/payments/${paymentId}/recibo`, { headers });
-  const base64 = data?.base64;
-  const filename = data?.filename || `comprobante-${paymentId}.pdf`;
-  const mimeType = data?.mimeType || 'application/pdf';
-
+async function openReceiptBase64({ base64, filename, mimeType, onError }) {
   if (!base64) {
     throw new Error('El servidor no devolvió el PDF del comprobante.');
   }
@@ -51,4 +46,31 @@ export async function downloadPaymentReceipt({ paymentId, headers, onError }) {
   }
 
   return { filename, path };
+}
+
+export async function downloadPaymentReceipt({ paymentId, headers, onError }) {
+  const { data } = await clubApi.get(`/financial/payments/${paymentId}/recibo`, { headers });
+  return openReceiptBase64({
+    base64: data?.base64,
+    filename: data?.filename || `comprobante-${paymentId}.pdf`,
+    mimeType: data?.mimeType || 'application/pdf',
+    onError,
+  });
+}
+
+/** Un PDF con varias cuotas pagadas (admin / impresión presencial). */
+export async function downloadBulkPaymentReceipt({ paymentIds, headers, onError }) {
+  const ids = (paymentIds || []).map(String).filter(Boolean);
+  if (!ids.length) throw new Error('Seleccioná al menos una cuota pagada.');
+  const { data } = await clubApi.post(
+    '/financial/payments/recibo-bulk',
+    { paymentIds: ids },
+    { headers },
+  );
+  return openReceiptBase64({
+    base64: data?.base64,
+    filename: data?.filename || `comprobante-${ids.length}cuotas.pdf`,
+    mimeType: data?.mimeType || 'application/pdf',
+    onError,
+  });
 }
