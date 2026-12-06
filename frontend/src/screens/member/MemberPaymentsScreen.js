@@ -1,5 +1,19 @@
 import React, { useCallback, useContext, useState, useMemo, useEffect, useRef } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, RefreshControl, StatusBar, SectionList, AppState, ScrollView } from 'react-native';
+import {
+  View,
+  Text,
+  StyleSheet,
+  FlatList,
+  TouchableOpacity,
+  RefreshControl,
+  StatusBar,
+  SectionList,
+  AppState,
+  ScrollView,
+  Modal,
+  Pressable,
+  Platform,
+} from 'react-native';
 import { useRoute } from '@react-navigation/native';
 import ClubSpinLoader from '../../components/ClubSpinLoader';
 import ButtonDotsLoader from '../../components/ButtonDotsLoader';
@@ -26,6 +40,28 @@ const MESES = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
   'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
 ];
+const MESES_CORTO = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+
+const PERIOD_MODES = [
+  { value: 'all', label: 'Todas las cuotas' },
+  { value: 'month', label: 'Un mes' },
+  { value: 'range', label: 'Desde / hasta' },
+];
+
+function shiftMonth(mes, anio, delta) {
+  const idx = anio * 12 + (mes - 1) + delta;
+  const wrapped = ((idx % 12) + 12) % 12;
+  return { mes: wrapped + 1, anio: Math.floor((idx - wrapped) / 12) };
+}
+
+function periodIndex(mes, anio) {
+  return Number(anio) * 12 + (Number(mes) - 1);
+}
+
+function currentPeriod() {
+  const now = new Date();
+  return { mes: now.getMonth() + 1, anio: now.getFullYear() };
+}
 
 const EC = { pendiente: '#f59e0b', pagado: '#10b981', vencido: '#ef4444', en_revision: '#6366f1' };
 const ESTADO_LABEL = {
@@ -68,9 +104,16 @@ export default function MemberPaymentsScreen({ navigation }) {
   );
   /** Tutor: 'all' | atletaId */
   const [cuotasFilterId, setCuotasFilterId] = useState('all');
-  /** Periodo tipo Finanzas: un mes a la vez con flechas. */
-  const [mes, setMes] = useState(() => new Date().getMonth() + 1);
-  const [anio, setAnio] = useState(() => new Date().getFullYear());
+  /** Periodo: all | month | range (modal estilo filtros de Finanzas). */
+  const [periodMode, setPeriodMode] = useState('all');
+  const [periodMonth, setPeriodMonth] = useState(currentPeriod);
+  const [periodDesde, setPeriodDesde] = useState(() => shiftMonth(currentPeriod().mes, currentPeriod().anio, -2));
+  const [periodHasta, setPeriodHasta] = useState(currentPeriod);
+  const [periodFilterOpen, setPeriodFilterOpen] = useState(false);
+  const [draftPeriodMode, setDraftPeriodMode] = useState('all');
+  const [draftMonth, setDraftMonth] = useState(currentPeriod);
+  const [draftDesde, setDraftDesde] = useState(() => shiftMonth(currentPeriod().mes, currentPeriod().anio, -2));
+  const [draftHasta, setDraftHasta] = useState(currentPeriod);
   const [payingId, setPayingId] = useState(null);
   const [payingSelected, setPayingSelected] = useState(false);
   const [downloadingReciboId, setDownloadingReciboId] = useState(null);
@@ -418,24 +461,77 @@ export default function MemberPaymentsScreen({ navigation }) {
     return tutorPayees.find((h) => String(h._id) === String(cuotasFilterId)) || null;
   }, [filterIsAll, tutorPayees, cuotasFilterId]);
 
-  const chgMonth = useCallback((delta) => {
-    let nextMes = mes + delta;
-    let nextAnio = anio;
-    while (nextMes < 1) {
-      nextMes += 12;
-      nextAnio -= 1;
+  const openPeriodFilter = () => {
+    setDraftPeriodMode(periodMode);
+    setDraftMonth(periodMonth);
+    setDraftDesde(periodDesde);
+    setDraftHasta(periodHasta);
+    setPeriodFilterOpen(true);
+  };
+
+  const applyPeriodFilter = () => {
+    let desde = draftDesde;
+    let hasta = draftHasta;
+    if (periodIndex(desde.mes, desde.anio) > periodIndex(hasta.mes, hasta.anio)) {
+      desde = draftHasta;
+      hasta = draftDesde;
     }
-    while (nextMes > 12) {
-      nextMes -= 12;
-      nextAnio += 1;
+    setPeriodMode(draftPeriodMode);
+    setPeriodMonth(draftMonth);
+    setPeriodDesde(desde);
+    setPeriodHasta(hasta);
+    setPeriodFilterOpen(false);
+  };
+
+  const periodChipLabel = useMemo(() => {
+    if (periodMode === 'all') return 'Todas las cuotas';
+    if (periodMode === 'month') {
+      return `${MESES[periodMonth.mes - 1]} ${periodMonth.anio}`;
     }
-    setMes(nextMes);
-    setAnio(nextAnio);
-  }, [mes, anio]);
+    const a = `${MESES_CORTO[periodDesde.mes - 1]} ${periodDesde.anio}`;
+    const b = `${MESES_CORTO[periodHasta.mes - 1]} ${periodHasta.anio}`;
+    return `${a} – ${b}`;
+  }, [periodMode, periodMonth, periodDesde, periodHasta]);
+
+  const periodActive = periodMode !== 'all';
 
   const matchesPeriod = useCallback(
-    (p) => Number(p.anio) === anio && Number(p.mes) === mes,
-    [anio, mes],
+    (p) => {
+      if (periodMode === 'all') return true;
+      const idx = periodIndex(p.mes, p.anio);
+      if (periodMode === 'month') {
+        return idx === periodIndex(periodMonth.mes, periodMonth.anio);
+      }
+      const a = periodIndex(periodDesde.mes, periodDesde.anio);
+      const b = periodIndex(periodHasta.mes, periodHasta.anio);
+      return idx >= Math.min(a, b) && idx <= Math.max(a, b);
+    },
+    [periodMode, periodMonth, periodDesde, periodHasta],
+  );
+
+  const emptyPeriodLabel = useMemo(() => {
+    if (periodMode === 'all') return 'No hay cuotas registradas.';
+    if (periodMode === 'month') {
+      return `No hay cuotas en ${MESES[periodMonth.mes - 1]} ${periodMonth.anio}.`;
+    }
+    return `No hay cuotas entre ${MESES_CORTO[periodDesde.mes - 1]} ${periodDesde.anio} y ${MESES_CORTO[periodHasta.mes - 1]} ${periodHasta.anio}.`;
+  }, [periodMode, periodMonth, periodDesde, periodHasta]);
+
+  const monthPickerRow = (label, value, setValue) => (
+    <View style={styles.monthBlock}>
+      <Text style={[styles.monthLabel, { color: theme.textMuted }]}>{label}</Text>
+      <View style={[styles.monthPickerRow, { borderColor: theme.border }]}>
+        <TouchableOpacity onPress={() => setValue(shiftMonth(value.mes, value.anio, -1))} hitSlop={8}>
+          <Ionicons name="chevron-back" size={20} color={theme.text} />
+        </TouchableOpacity>
+        <Text style={[styles.monthPickerTxt, { color: theme.text }]}>
+          {MESES[value.mes - 1]} {value.anio}
+        </Text>
+        <TouchableOpacity onPress={() => setValue(shiftMonth(value.mes, value.anio, 1))} hitSlop={8}>
+          <Ionicons name="chevron-forward" size={20} color={theme.text} />
+        </TouchableOpacity>
+      </View>
+    </View>
   );
 
   const filteredMemberList = useMemo(
@@ -471,6 +567,8 @@ export default function MemberPaymentsScreen({ navigation }) {
   }, [familyData?.impagas, filterIsAll, cuotasFilterId, matchesPeriod]);
 
   const visibleStats = useMemo(() => {
+    if (periodMode === 'all' && (!isTutor || filterIsAll)) return stats;
+
     const rows = isTutor
       ? (familyData?.payments || []).filter((p) => {
           if (!matchesPeriod(p)) return false;
@@ -489,7 +587,16 @@ export default function MemberPaymentsScreen({ navigation }) {
       if (p.estado === 'vencido') cuotasVencidas += 1;
     }
     return { totalPagado, totalPendiente, cuotasVencidas };
-  }, [isTutor, filterIsAll, cuotasFilterId, familyData?.payments, list, matchesPeriod]);
+  }, [
+    periodMode,
+    isTutor,
+    filterIsAll,
+    cuotasFilterId,
+    familyData?.payments,
+    list,
+    matchesPeriod,
+    stats,
+  ]);
 
   const payCtaLabel = useMemo(() => {
     const n = scopedImpagas.length;
@@ -597,29 +704,6 @@ export default function MemberPaymentsScreen({ navigation }) {
         kicker="Finanzas"
         title={isSocio ? 'Cuota social' : 'Cuotas'}
         subtitle={subtitle}
-        footer={
-          <View style={styles.monthRow}>
-            <TouchableOpacity
-              style={styles.monthNavBtn}
-              onPress={() => chgMonth(-1)}
-              accessibilityLabel="Mes anterior"
-              hitSlop={8}
-            >
-              <Ionicons name="chevron-back" size={18} color="#fff" />
-            </TouchableOpacity>
-            <Text style={styles.monthNavText} numberOfLines={1}>
-              {MESES[mes - 1]} {anio}
-            </Text>
-            <TouchableOpacity
-              style={styles.monthNavBtn}
-              onPress={() => chgMonth(1)}
-              accessibilityLabel="Mes siguiente"
-              hitSlop={8}
-            >
-              <Ionicons name="chevron-forward" size={18} color="#fff" />
-            </TouchableOpacity>
-          </View>
-        }
         onBack={() => {
           // Prefer stack history inside Perfil. If Cuotas is the nested root
           // (cross-tab navigate without initial:false), goBack() would leave the
@@ -637,6 +721,29 @@ export default function MemberPaymentsScreen({ navigation }) {
           if (navigation.canGoBack()) navigation.goBack();
         }}
       />
+
+      <View style={styles.periodFilterBar}>
+        <TouchableOpacity
+          style={[
+            styles.filterChip,
+            {
+              borderColor: periodActive ? colorMarca : theme.border,
+              backgroundColor: periodActive ? `${colorMarca}14` : theme.surface,
+            },
+          ]}
+          onPress={openPeriodFilter}
+          accessibilityRole="button"
+          accessibilityLabel="Filtrar por período"
+        >
+          <Ionicons name="funnel-outline" size={15} color={periodActive ? colorMarca : theme.text} />
+          <Text
+            style={[styles.filterChipTxt, { color: periodActive ? colorMarca : theme.text }]}
+            numberOfLines={1}
+          >
+            {periodChipLabel}
+          </Text>
+        </TouchableOpacity>
+      </View>
 
       {isTutor && tutorPayees.length > 0 ? (
         <View style={[styles.filterWrap, { borderBottomColor: theme.border }]}>
@@ -724,9 +831,7 @@ export default function MemberPaymentsScreen({ navigation }) {
                 <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colorMarca} />
               }
               ListEmptyComponent={
-                <Text style={[styles.empty, { color: theme.textMuted }]}>
-                  No hay cuotas en {MESES[mes - 1]} {anio}.
-                </Text>
+                <Text style={[styles.empty, { color: theme.textMuted }]}>{emptyPeriodLabel}</Text>
               }
             />
           ) : (
@@ -741,9 +846,7 @@ export default function MemberPaymentsScreen({ navigation }) {
               }
               ListEmptyComponent={
                 showCuotas ? (
-                  <Text style={[styles.empty, { color: theme.textMuted }]}>
-                    No hay cuotas en {MESES[mes - 1]} {anio}.
-                  </Text>
+                  <Text style={[styles.empty, { color: theme.textMuted }]}>{emptyPeriodLabel}</Text>
                 ) : null
               }
             />
@@ -772,6 +875,66 @@ export default function MemberPaymentsScreen({ navigation }) {
           onConfirm={confirmMpPayments}
         />
       ) : null}
+
+      <Modal
+        visible={periodFilterOpen}
+        transparent
+        animationType="fade"
+        presentationStyle={Platform.OS === 'ios' ? 'overFullScreen' : undefined}
+        onRequestClose={() => setPeriodFilterOpen(false)}
+      >
+        <View style={styles.menuOverlay}>
+          <Pressable style={styles.menuBackdrop} onPress={() => setPeriodFilterOpen(false)} />
+          <View style={[styles.menuSheet, { backgroundColor: theme.surface }]}>
+            <Text style={[styles.menuTitle, { color: theme.text }]}>Filtrar por período</Text>
+            {PERIOD_MODES.map((opt) => {
+              const active = draftPeriodMode === opt.value;
+              return (
+                <TouchableOpacity
+                  key={opt.value}
+                  style={[styles.menuItem, active && { backgroundColor: `${colorMarca}14` }]}
+                  onPress={() => setDraftPeriodMode(opt.value)}
+                >
+                  <Ionicons
+                    name={active ? 'checkmark-circle' : 'ellipse-outline'}
+                    size={20}
+                    color={active ? colorMarca : theme.textMuted}
+                  />
+                  <Text style={[styles.menuItemText, { color: active ? colorMarca : theme.text }]}>
+                    {opt.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+
+            {draftPeriodMode === 'month' ? (
+              <View style={styles.periodPickers}>
+                {monthPickerRow('Mes', draftMonth, setDraftMonth)}
+              </View>
+            ) : null}
+
+            {draftPeriodMode === 'range' ? (
+              <View style={styles.periodPickers}>
+                {monthPickerRow('Desde', draftDesde, setDraftDesde)}
+                {monthPickerRow('Hasta', draftHasta, setDraftHasta)}
+              </View>
+            ) : null}
+
+            <TouchableOpacity
+              style={[styles.applyBtn, { backgroundColor: colorMarca }]}
+              onPress={applyPeriodFilter}
+            >
+              <Text style={styles.applyBtnTxt}>Aplicar</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.menuCancel, { borderTopColor: theme.border }]}
+              onPress={() => setPeriodFilterOpen(false)}
+            >
+              <Text style={{ color: theme.textMuted, fontWeight: '600' }}>Cancelar</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
 
     </SafeAreaView>
   );
@@ -863,22 +1026,79 @@ const styles = StyleSheet.create({
     maxWidth: 140,
   },
   filterPillTxt: { fontSize: 13, fontWeight: '700' },
-  monthRow: {
+  periodFilterBar: {
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 4,
+  },
+  filterChip: {
     flexDirection: 'row',
     alignItems: 'center',
     alignSelf: 'flex-start',
-    backgroundColor: 'rgba(255,255,255,0.14)',
-    borderRadius: 10,
-    paddingVertical: 4,
-    paddingHorizontal: 6,
-    marginTop: 2,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: 1,
+    maxWidth: '100%',
   },
-  monthNavBtn: { padding: 4 },
-  monthNavText: {
-    color: '#fff',
+  filterChipTxt: {
     fontSize: 13,
+    fontWeight: '600',
+    marginLeft: 6,
+    flexShrink: 1,
+  },
+  menuOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'flex-end',
+  },
+  menuBackdrop: { flex: 1 },
+  menuSheet: {
+    borderTopLeftRadius: 12,
+    borderTopRightRadius: 12,
+    paddingTop: 16,
+    paddingBottom: Platform.OS === 'ios' ? 28 : 16,
+    paddingHorizontal: 16,
+  },
+  menuTitle: {
+    fontSize: 16,
     fontWeight: '700',
-    minWidth: 108,
-    textAlign: 'center',
+    marginBottom: 8,
+    paddingHorizontal: 4,
+  },
+  menuItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 14,
+    paddingHorizontal: 4,
+    borderRadius: 8,
+  },
+  menuItemText: { fontSize: 16, fontWeight: '600' },
+  periodPickers: { marginTop: 8, gap: 12, paddingHorizontal: 4 },
+  monthBlock: { gap: 6 },
+  monthLabel: { fontSize: 12, fontWeight: '600' },
+  monthPickerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+  },
+  monthPickerTxt: { fontSize: 15, fontWeight: '700', minWidth: 120, textAlign: 'center' },
+  applyBtn: {
+    marginTop: 16,
+    borderRadius: 8,
+    paddingVertical: 14,
+    alignItems: 'center',
+  },
+  applyBtnTxt: { color: '#fff', fontWeight: '800', fontSize: 15 },
+  menuCancel: {
+    alignItems: 'center',
+    paddingVertical: 14,
+    marginTop: 4,
+    borderTopWidth: StyleSheet.hairlineWidth,
   },
 });
