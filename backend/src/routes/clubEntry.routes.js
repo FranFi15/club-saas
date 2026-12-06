@@ -1,5 +1,5 @@
 import express from 'express';
-import { protect, authorize } from '../middlewares/auth.middleware.js';
+import { protect, authorize, authorizeAnyRole } from '../middlewares/auth.middleware.js';
 import {
     getMyClubEntryQr,
     scanClubEntryQr,
@@ -12,7 +12,8 @@ import {
 
 const router = express.Router();
 
-router.get('/my-qr', protect, authorize(...MEMBER_QR_ROLES), getMyClubEntryQr);
+// Multirrol: el QR de ingreso funciona desde cualquier shell si el usuario tiene rol de miembro.
+router.get('/my-qr', protect, authorizeAnyRole(...MEMBER_QR_ROLES), getMyClubEntryQr);
 router.post('/scan', protect, authorize(...SCANNER_ROLES), scanClubEntryQr);
 router.post('/scan/confirm', protect, authorize(...SCANNER_ROLES), confirmClubEntryScan);
 router.post('/visitor', protect, authorize(...SCANNER_ROLES), registerVisitorEntry);

@@ -3,6 +3,7 @@ import { hijosVinculadosFilter } from '../utils/userQuery.js';
 import { buildClubEntryToken, parseClubEntryToken } from '../services/clubEntryToken.service.js';
 import { markOverduePayments } from '../services/overduePayments.service.js';
 import { calendarMonthYearInTz, DEFAULT_CLUB_TIMEZONE } from '../utils/timeHelper.js';
+import { normalizeUserRoles, userHasRole } from '../constants/userRoles.js';
 
 const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 const CLIENT_BILLING_ROLES = ['atleta', 'tutor', 'socio'];
@@ -230,7 +231,7 @@ const getMyClubEntryQr = asyncHandler(async (req, res) => {
     let targetUser = req.user;
 
     if (req.query.forUserId) {
-        if (req.user.rol !== 'tutor') {
+        if (!userHasRole(req.user, 'tutor')) {
             res.status(403);
             throw new Error('Solo un tutor puede mostrar el QR de un atleta vinculado.');
         }
@@ -244,7 +245,7 @@ const getMyClubEntryQr = asyncHandler(async (req, res) => {
             throw new Error('Atleta no encontrado en tu familia.');
         }
         targetUser = hijo;
-    } else if (!MEMBER_QR_ROLES.includes(req.user.rol)) {
+    } else if (!normalizeUserRoles(req.user).some((r) => MEMBER_QR_ROLES.includes(r))) {
         res.status(403);
         throw new Error('Tu rol no puede generar un QR de ingreso.');
     }

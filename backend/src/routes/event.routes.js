@@ -1,5 +1,5 @@
 import express from 'express';
-import { protect, authorize } from '../middlewares/auth.middleware.js';
+import { protect, authorize, authorizeAnyRole } from '../middlewares/auth.middleware.js';
 import { isClubMercadoPagoLinked } from '../services/mercadoPagoClub.service.js';
 import {
     listAdminEvents,
@@ -73,10 +73,10 @@ router.post('/tickets/scan/confirm', protect, confirmEventTicketScan);
 router.get('/door-log', protect, listEventDoorLog);
 
 // Member
-router.get('/tickets/mine', protect, authorize(...MEMBER_ROLES), myTickets);
-router.get('/', protect, authorize(...MEMBER_ROLES, ...ADMIN_READ), listMemberEvents);
-router.post('/:id/quote', protect, authorize(...MEMBER_ROLES), quoteMemberEvent);
-router.post('/:id/checkout', protect, authorize(...MEMBER_ROLES), memberCheckout);
+router.get('/tickets/mine', protect, authorizeAnyRole(...MEMBER_ROLES), myTickets);
+router.get('/', protect, authorizeAnyRole(...MEMBER_ROLES, ...ADMIN_READ), listMemberEvents);
+router.post('/:id/quote', protect, authorizeAnyRole(...MEMBER_ROLES), quoteMemberEvent);
+router.post('/:id/checkout', protect, authorizeAnyRole(...MEMBER_ROLES), memberCheckout);
 
 // Admin
 router.get('/admin/pricing-pickers', protect, authorize(...EVENT_MANAGE), listPricingPickers);

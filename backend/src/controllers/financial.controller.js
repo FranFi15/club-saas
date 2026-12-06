@@ -1198,9 +1198,16 @@ function paymentEstadoTrasRechazo(payment) {
     return 'pendiente';
 }
 
+function denyMemberPay(code, msg) {
+    const err = new Error(msg);
+    err.statusCode = code;
+    throw err;
+}
+
 async function assertMemberCanPayPayments(req, payments) {
     const { User } = req.models;
     const list = Array.isArray(payments) ? payments : [payments];
+    // Multirrol: usar todos los roles de la cuenta, no solo el shell activo (coach, nutri, etc.).
     const roles = normalizeUserRoles(req.user);
     const canTutor = roles.includes('tutor');
     const canSocio = roles.includes('socio');
@@ -1216,27 +1223,25 @@ async function assertMemberCanPayPayments(req, payments) {
             } else if (canAtleta) {
                 const me = await User.findById(req.user._id).select('cuotasEnApp').lean();
                 if (me?.cuotasEnApp === false) {
-                    res.status(403);
-                    throw new Error('Las cuotas en la app no están habilitadas para tu cuenta.');
+                    denyMemberPay(
+                        403,
+                        'Las cuotas en la app no están habilitadas para tu cuenta.',
+                    );
                 }
             } else {
-                res.status(403);
-                throw new Error('No autorizado.');
+                denyMemberPay(403, 'No autorizado.');
             }
         } else if (canTutor) {
             const hijo = await User.findById(atletaId).select('tutorPrincipal tutores rol roles').lean();
             if (!hijo || !userHasRole(hijo, 'atleta') || !isTutorOf(hijo, req.user._id)) {
-                res.status(403);
-                throw new Error('No podés pagar cuotas de este atleta.');
+                denyMemberPay(403, 'No podés pagar cuotas de este atleta.');
             }
         } else {
-            res.status(403);
-            throw new Error('Solo podés pagar tus cuotas.');
+            denyMemberPay(403, 'Solo podés pagar tus cuotas.');
         }
 
         if (!['pendiente', 'vencido'].includes(payment.estado)) {
-            res.status(400);
-            throw new Error('Esta cuota no puede pagarse en su estado actual.');
+            denyMemberPay(400, 'Esta cuota no puede pagarse en su estado actual.');
         }
     }
 }
@@ -1742,8 +1747,8 @@ const getTutorFamilyPayments = asyncHandler(async (req, res) => {
 async function assertMemberCanViewAtletaPayments(req, atletaId) {
     const { User } = req.models;
     const target = String(atletaId);
+    // Multirrol: siempre mirar roles[] de la cuenta, no solo el shell activo (profe, nutri, etc.).
     const roles = normalizeUserRoles(req.user);
-    const rol = req.user.rol;
     const deny = (code, msg) => {
         const err = new Error(msg);
         err.statusCode = code;
@@ -1752,7 +1757,12 @@ async function assertMemberCanViewAtletaPayments(req, atletaId) {
 
     const isSelf = target === String(req.user._id);
 
-    // Multirrol: pagar/ver propia cuota desde cualquier shell (dirigente+socio, etc.).
+    // Finanzas staff: con el rol en la cuenta alcanza, aunque la sesión activa sea otra.
+    if (roles.some((r) => ['admin_club', 'dirigente', 'administrativo'].includes(r))) {
+        return;
+    }
+
+    // Propia cuota desde cualquier interfaz (coach, staff, socio, etc.).
     if (isSelf && (roles.includes('socio') || roles.includes('tutor'))) {
         return;
     }
@@ -1771,9 +1781,6 @@ async function assertMemberCanViewAtletaPayments(req, atletaId) {
         if (!isTutorOf(hijo, req.user._id)) {
             deny(403, 'No tenés permiso para ver los pagos de este atleta.');
         }
-        return;
-    }
-    if (['admin_club', 'dirigente', 'administrativo'].includes(rol)) {
         return;
     }
     deny(403, 'No autorizado.');
