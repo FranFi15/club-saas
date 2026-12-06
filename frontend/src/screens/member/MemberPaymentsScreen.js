@@ -68,6 +68,8 @@ export default function MemberPaymentsScreen({ navigation }) {
   );
   /** Tutor: 'all' | atletaId */
   const [cuotasFilterId, setCuotasFilterId] = useState('all');
+  /** Periodo: 'all' | 'YYYY-M' (ej. 2026-3) */
+  const [periodKey, setPeriodKey] = useState('all');
   const [payingId, setPayingId] = useState(null);
   const [payingSelected, setPayingSelected] = useState(false);
   const [downloadingReciboId, setDownloadingReciboId] = useState(null);
@@ -410,15 +412,51 @@ export default function MemberPaymentsScreen({ navigation }) {
   }, [isTutor, tutorSelf, tutorHijos]);
 
   const filterIsAll = !isTutor || cuotasFilterId === 'all';
+  const periodIsAll = periodKey === 'all';
   const filteredPayee = useMemo(() => {
     if (filterIsAll) return null;
     return tutorPayees.find((h) => String(h._id) === String(cuotasFilterId)) || null;
   }, [filterIsAll, tutorPayees, cuotasFilterId]);
 
+  const matchesPeriod = useCallback(
+    (p) => {
+      if (periodIsAll) return true;
+      const [y, m] = String(periodKey).split('-').map(Number);
+      return Number(p.anio) === y && Number(p.mes) === m;
+    },
+    [periodIsAll, periodKey],
+  );
+
+  const periodOptions = useMemo(() => {
+    const source = isTutor ? familyData?.payments || [] : list || [];
+    const map = new Map();
+    for (const p of source) {
+      const mes = Number(p.mes) || 0;
+      const anio = Number(p.anio) || 0;
+      if (!mes || !anio) continue;
+      const key = `${anio}-${mes}`;
+      if (!map.has(key)) map.set(key, { key, mes, anio, label: `${MESES[mes - 1]} ${anio}` });
+    }
+    return [...map.values()].sort((a, b) => b.anio - a.anio || b.mes - a.mes);
+  }, [isTutor, familyData?.payments, list]);
+
+  useEffect(() => {
+    if (periodIsAll) return;
+    if (!periodOptions.some((o) => o.key === periodKey)) {
+      setPeriodKey('all');
+    }
+  }, [periodIsAll, periodKey, periodOptions]);
+
+  const filteredMemberList = useMemo(() => {
+    if (periodIsAll) return list;
+    return (list || []).filter(matchesPeriod);
+  }, [list, periodIsAll, matchesPeriod]);
+
   const tutorSections = useMemo(() => {
     if (!isTutor || !tutorPayees.length) return [];
     const byAtleta = {};
     for (const p of familyData?.payments || []) {
+      if (!matchesPeriod(p)) continue;
       const aid = String(p.atleta?._id || p.atleta);
       if (!byAtleta[aid]) byAtleta[aid] = [];
       byAtleta[aid].push(p);
@@ -433,19 +471,29 @@ export default function MemberPaymentsScreen({ navigation }) {
         isSelf: !!h.isSelf,
       }))
       .filter((section) => !filterIsAll || section.data.length > 0 || tutorPayees.length === 1);
-  }, [isTutor, familyData?.payments, tutorPayees, filterIsAll, cuotasFilterId]);
+  }, [isTutor, familyData?.payments, tutorPayees, filterIsAll, cuotasFilterId, matchesPeriod]);
 
   const scopedImpagas = useMemo(() => {
-    const all = familyData?.impagas || [];
+    const all = (familyData?.impagas || []).filter(matchesPeriod);
     if (filterIsAll) return all;
     return all.filter((p) => String(p.atleta?._id || p.atleta) === String(cuotasFilterId));
-  }, [familyData?.impagas, filterIsAll, cuotasFilterId]);
+  }, [familyData?.impagas, filterIsAll, cuotasFilterId, matchesPeriod]);
 
   const visibleStats = useMemo(() => {
-    if (!isTutor || filterIsAll || !familyData?.payments) return stats;
-    const rows = (familyData.payments || []).filter(
-      (p) => String(p.atleta?._id || p.atleta) === String(cuotasFilterId),
-    );
+    const needsLocal =
+      isTutor
+        ? !filterIsAll || !periodIsAll
+        : !periodIsAll;
+    if (!needsLocal) return stats;
+
+    const rows = isTutor
+      ? (familyData?.payments || []).filter((p) => {
+          if (!matchesPeriod(p)) return false;
+          if (filterIsAll) return true;
+          return String(p.atleta?._id || p.atleta) === String(cuotasFilterId);
+        })
+      : (list || []).filter(matchesPeriod);
+
     let totalPagado = 0;
     let totalPendiente = 0;
     let cuotasVencidas = 0;
@@ -456,7 +504,16 @@ export default function MemberPaymentsScreen({ navigation }) {
       if (p.estado === 'vencido') cuotasVencidas += 1;
     }
     return { totalPagado, totalPendiente, cuotasVencidas };
-  }, [isTutor, filterIsAll, cuotasFilterId, familyData?.payments, stats]);
+  }, [
+    isTutor,
+    filterIsAll,
+    periodIsAll,
+    cuotasFilterId,
+    familyData?.payments,
+    list,
+    matchesPeriod,
+    stats,
+  ]);
 
   const payCtaLabel = useMemo(() => {
     const n = scopedImpagas.length;
@@ -632,6 +689,64 @@ export default function MemberPaymentsScreen({ navigation }) {
         </View>
       ) : null}
 
+      {periodOptions.length > 0 ? (
+        <View
+          style={[
+            styles.filterWrap,
+            {
+              borderBottomColor: theme.border,
+              borderBottomWidth: StyleSheet.hairlineWidth,
+            },
+          ]}
+        >
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.filterRow}
+          >
+            <TouchableOpacity
+              style={[
+                styles.filterPill,
+                {
+                  borderColor: periodIsAll ? colorMarca : theme.border,
+                  backgroundColor: periodIsAll ? colorMarca + '22' : theme.surface,
+                },
+              ]}
+              onPress={() => setPeriodKey('all')}
+              accessibilityRole="button"
+              accessibilityState={{ selected: periodIsAll }}
+            >
+              <Text style={[styles.filterPillTxt, { color: periodIsAll ? colorMarca : theme.text }]}>
+                Todos los meses
+              </Text>
+            </TouchableOpacity>
+            {periodOptions.map((opt) => {
+              const on = periodKey === opt.key;
+              return (
+                <TouchableOpacity
+                  key={opt.key}
+                  style={[
+                    styles.filterPill,
+                    {
+                      borderColor: on ? colorMarca : theme.border,
+                      backgroundColor: on ? colorMarca + '22' : theme.surface,
+                      maxWidth: 160,
+                    },
+                  ]}
+                  onPress={() => setPeriodKey(opt.key)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: on }}
+                >
+                  <Text style={[styles.filterPillTxt, { color: on ? colorMarca : theme.text }]} numberOfLines={1}>
+                    {opt.label}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        </View>
+      ) : null}
+
       {!isTutor && !puedePagar && profile && (
         <View style={[styles.infoBox, { backgroundColor: colorMarca + '15', borderColor: colorMarca }]}>
           <Ionicons name="information-circle-outline" size={22} color={colorMarca} />
@@ -668,12 +783,14 @@ export default function MemberPaymentsScreen({ navigation }) {
                 <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colorMarca} />
               }
               ListEmptyComponent={
-                <Text style={[styles.empty, { color: theme.textMuted }]}>No hay cuotas registradas.</Text>
+                <Text style={[styles.empty, { color: theme.textMuted }]}>
+                  {periodIsAll ? 'No hay cuotas registradas.' : 'No hay cuotas en ese mes.'}
+                </Text>
               }
             />
           ) : (
             <FlatList
-              data={list}
+              data={filteredMemberList}
               keyExtractor={(item) => String(item._id)}
               renderItem={({ item }) => renderPaymentRow(item)}
               contentContainerStyle={styles.list}
@@ -683,7 +800,11 @@ export default function MemberPaymentsScreen({ navigation }) {
               }
               ListEmptyComponent={
                 showCuotas ? (
-                  <Text style={[styles.empty, { color: theme.textMuted }]}>No hay cuotas registradas.</Text>
+                  <Text style={[styles.empty, { color: theme.textMuted }]}>
+                    {periodIsAll
+                      ? 'No hay cuotas registradas.'
+                      : 'No hay cuotas en ese mes.'}
+                  </Text>
                 ) : null
               }
             />
