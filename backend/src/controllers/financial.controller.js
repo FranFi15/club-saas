@@ -1781,6 +1781,7 @@ async function assertMemberCanViewAtletaPayments(req, atletaId) {
 
 // @desc    Obtener estado de cuenta de un Atleta (Historial de pagos)
 // @route   GET /api/financial/payments/atleta/:atletaId
+// Optional period: period=month&mes=&anio= | period=range&desdeMes=&desdeAnio=&hastaMes=&hastaAnio=
 const getAtletaPayments = asyncHandler(async (req, res) => {
     const { Payment } = req.models;
     const { page, limit, skip } = parsePageLimit(req, { defaultLimit: 30, maxLimit: 100 });
@@ -1788,6 +1789,39 @@ const getAtletaPayments = asyncHandler(async (req, res) => {
     await assertMemberCanViewAtletaPayments(req, req.params.atletaId);
 
     const filter = { atleta: req.params.atletaId };
+    const period = String(req.query.period || 'all').toLowerCase();
+    if (period === 'month') {
+        const mes = Number(req.query.mes);
+        const anio = Number(req.query.anio);
+        if (Number.isFinite(mes) && mes >= 1 && mes <= 12 && Number.isFinite(anio)) {
+            filter.mes = mes;
+            filter.anio = anio;
+        }
+    } else if (period === 'range') {
+        let dM = Number(req.query.desdeMes);
+        let dA = Number(req.query.desdeAnio);
+        let hM = Number(req.query.hastaMes);
+        let hA = Number(req.query.hastaAnio);
+        if (
+            Number.isFinite(dM) && dM >= 1 && dM <= 12 && Number.isFinite(dA) &&
+            Number.isFinite(hM) && hM >= 1 && hM <= 12 && Number.isFinite(hA)
+        ) {
+            let desdeIdx = dA * 12 + dM;
+            let hastaIdx = hA * 12 + hM;
+            if (desdeIdx > hastaIdx) {
+                const t = desdeIdx;
+                desdeIdx = hastaIdx;
+                hastaIdx = t;
+            }
+            filter.$expr = {
+                $and: [
+                    { $gte: [{ $add: [{ $multiply: ['$anio', 12] }, '$mes'] }, desdeIdx] },
+                    { $lte: [{ $add: [{ $multiply: ['$anio', 12] }, '$mes'] }, hastaIdx] },
+                ],
+            };
+        }
+    }
+
     const total = await Payment.countDocuments(filter);
 
     const history = await Payment.find(filter)
@@ -1799,7 +1833,7 @@ const getAtletaPayments = asyncHandler(async (req, res) => {
         .populate({ path: 'categoria', select: 'nombre disciplina', populate: { path: 'disciplina', select: 'nombre' } })
         .populate('registradoPor', 'nombre apellido');
 
-    const allForStats = await Payment.find({ atleta: req.params.atletaId }).select('estado montoFinal').lean();
+    const allForStats = await Payment.find(filter).select('estado montoFinal').lean();
     const totalPagado = allForStats.filter((p) => p.estado === 'pagado').reduce((s, p) => s + p.montoFinal, 0);
     const totalPendiente = allForStats
         .filter((p) => ['pendiente', 'vencido', 'en_revision'].includes(p.estado))
