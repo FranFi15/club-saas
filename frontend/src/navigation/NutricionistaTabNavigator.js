@@ -92,6 +92,7 @@ function NutCommsStackNav() {
         initialParams={{ embeddedStaff: true, coachBrandedHeader: true }}
       />
       <NutCommsStack.Screen name="CoachResourceSend" component={CoachResourceSendScreen} />
+      <NutCommsStack.Screen name="CoachMediaViewer" component={MemberMediaViewerScreen} />
       <NutCommsStack.Screen name="CoachRequestDoc" component={CoachRequestDocScreen} />
       <NutCommsStack.Screen name="ChatInbox" component={ChatInboxScreen} />
       <NutCommsStack.Screen name="ChatThread" component={ChatThreadScreen} />

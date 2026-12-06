@@ -92,6 +92,7 @@ function PsiCommsStackNav() {
         initialParams={{ embeddedStaff: true, coachBrandedHeader: true }}
       />
       <PsiCommsStack.Screen name="CoachResourceSend" component={CoachResourceSendScreen} />
+      <PsiCommsStack.Screen name="CoachMediaViewer" component={MemberMediaViewerScreen} />
       <PsiCommsStack.Screen name="CoachRequestDoc" component={CoachRequestDocScreen} />
       <PsiCommsStack.Screen name="ChatInbox" component={ChatInboxScreen} />
       <PsiCommsStack.Screen name="ChatThread" component={ChatThreadScreen} />

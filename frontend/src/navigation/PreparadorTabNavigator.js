@@ -105,6 +105,7 @@ function PrepCommsStackNav() {
         initialParams={{ embeddedStaff: true, coachBrandedHeader: true }}
       />
       <PrepCommsStack.Screen name="CoachResourceSend" component={CoachResourceSendScreen} />
+      <PrepCommsStack.Screen name="CoachMediaViewer" component={MemberMediaViewerScreen} />
       <PrepCommsStack.Screen name="CoachRequestDoc" component={CoachRequestDocScreen} />
       <PrepCommsStack.Screen name="ChatInbox" component={ChatInboxScreen} />
       <PrepCommsStack.Screen name="ChatThread" component={ChatThreadScreen} />

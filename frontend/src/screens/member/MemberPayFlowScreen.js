@@ -10,6 +10,7 @@ import {
   Linking,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { CommonActions, StackActions } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
 import { ClubContext } from '../../context/ClubContext';
 import { ThemeContext } from '../../context/ThemeContext';
@@ -89,8 +90,30 @@ export default function MemberPayFlowScreen({ navigation, route }) {
     });
   }, []);
 
+  /** Return to cuotas and remove this pay screen from the stack so Back leaves Cuotas. */
   const goBackToPayments = useCallback(
     (extraParams = {}) => {
+      const state = navigation.getState?.();
+      const routes = state?.routes || [];
+      const targetIndex = routes.findIndex((r) => r.name === returnRoute);
+      if (targetIndex >= 0 && typeof state?.index === 'number') {
+        const targetKey = routes[targetIndex].key;
+        if (extraParams && Object.keys(extraParams).length) {
+          navigation.dispatch({
+            ...CommonActions.setParams(extraParams),
+            source: targetKey,
+          });
+        }
+        const pops = state.index - targetIndex;
+        if (pops > 0) {
+          navigation.dispatch(StackActions.pop(pops));
+          return;
+        }
+      }
+      if (typeof navigation.popTo === 'function') {
+        navigation.popTo(returnRoute, extraParams, { merge: true });
+        return;
+      }
       navigation.navigate({
         name: returnRoute,
         params: extraParams,

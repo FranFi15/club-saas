@@ -18,7 +18,11 @@ import {
   waitAfterSystemPicker,
 } from '../../utils/uploadMedia';
 import { normalizeYouTubeWatchUrl } from '../../utils/youtubeUrl';
-import { detectMediaKind, mediaKindIcon, downloadMediaFile, openExternalLink, openYouTubeExternal } from '../../utils/mediaUtils';
+import {
+  detectMediaKind,
+  mediaKindIcon,
+  openOrDownloadMedia,
+} from '../../utils/mediaUtils';
 import { pickPaginatedRows } from '../../utils/paginatedApi';
 import { formatJsDateToDisplay } from '../../utils/dateDisplay';
 import CustomAlert from '../../components/CustomAlert';
@@ -642,14 +646,13 @@ export default function CoachResourceSendScreen({ navigation }) {
           onPress={async () => {
             if (!item.fileUrl) return;
             try {
-              const kind = detectMediaKind(item.fileUrl);
-              if (kind === 'pdf' || kind === 'image') {
-                await downloadMediaFile(item.fileUrl, item.titulo);
-              } else if (kind === 'youtube') {
-                await openYouTubeExternal(item.fileUrl);
-              } else {
-                await openExternalLink(item.fileUrl);
-              }
+              // Image/video → in-app viewer (never FileSystem.download on tap —
+              // that crashes TestFlight iOS). PDF / YouTube / links handled in util.
+              await openOrDownloadMedia(navigation, {
+                url: item.fileUrl,
+                title: item.titulo,
+                viewerRoute: 'CoachMediaViewer',
+              });
             } catch (e) {
               showAlert('Error', e.message || 'No se pudo abrir el archivo.');
             }

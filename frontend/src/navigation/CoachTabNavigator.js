@@ -105,6 +105,7 @@ function CoachCommsStackNav() {
         initialParams={{ embeddedStaff: true, coachBrandedHeader: true }}
       />
       <CoachCommsStack.Screen name="CoachResourceSend" component={CoachResourceSendScreen} />
+      <CoachCommsStack.Screen name="CoachMediaViewer" component={MemberMediaViewerScreen} />
       <CoachCommsStack.Screen name="CoachRequestDoc" component={CoachRequestDocScreen} />
       <CoachCommsStack.Screen name="ChatInbox" component={ChatInboxScreen} />
       <CoachCommsStack.Screen name="ChatThread" component={ChatThreadScreen} />

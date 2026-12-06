@@ -113,23 +113,43 @@ export async function downloadMediaFile(url, title = 'archivo') {
   const cacheDir = FileSystem.cacheDirectory;
   if (!cacheDir) throw new Error('Almacenamiento no disponible en este dispositivo.');
 
-  const localUri = `${cacheDir}${filename}`;
-  const result = await FileSystem.downloadAsync(url, localUri);
-  if (!result?.uri) throw new Error('No se pudo guardar el archivo.');
+  const localUri = `${cacheDir}${Date.now()}_${filename}`;
+  // Avoid FileSystem.downloadAsync — default background URLSession crashes iOS
+  // on first transfer (expo-file-system 58.0.15). Fetch → base64 write is safe.
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('No se pudo descargar el archivo.');
+  const blob = await res.blob();
+  const base64 = await new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('No se pudo leer el archivo descargado.'));
+    reader.onloadend = () => {
+      const dataUrl = String(reader.result || '');
+      const comma = dataUrl.indexOf(',');
+      if (comma < 0) {
+        reject(new Error('No se pudo preparar el archivo.'));
+        return;
+      }
+      resolve(dataUrl.slice(comma + 1));
+    };
+    reader.readAsDataURL(blob);
+  });
+  await FileSystem.writeAsStringAsync(localUri, base64, {
+    encoding: FileSystem.EncodingType?.Base64 || 'base64',
+  });
 
   if (await Sharing.isAvailableAsync()) {
-    await Sharing.shareAsync(result.uri, {
+    await Sharing.shareAsync(localUri, {
       mimeType,
       dialogTitle: title || 'Archivo',
       UTI: kind === 'pdf' ? 'com.adobe.pdf' : undefined,
     });
   } else {
-    const canOpen = await Linking.canOpenURL(result.uri);
-    if (canOpen) await Linking.openURL(result.uri);
+    const canOpen = await Linking.canOpenURL(localUri);
+    if (canOpen) await Linking.openURL(localUri);
     else await Linking.openURL(url);
   }
 
-  return { uri: result.uri, filename };
+  return { uri: localUri, filename };
 }
 
 /** Abre el video en la app de YouTube o en el navegador. */
