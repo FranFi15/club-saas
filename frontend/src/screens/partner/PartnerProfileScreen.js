@@ -1,10 +1,13 @@
 import React, { useContext } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, Text, StyleSheet, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import { ThemeContext } from '../../context/ThemeContext';
 import { ClubContext } from '../../context/ClubContext';
 import { getToken } from '../../utils/storage';
+import ProfileLogoutButton from '../../components/ProfileLogoutButton';
+import ProfileNotificationToggle from '../../components/ProfileNotificationToggle';
+import { profileCardStyles } from '../../components/ProfileInfoRow';
 
 export default function PartnerProfileScreen() {
   const navigation = useNavigation();
@@ -29,24 +32,31 @@ export default function PartnerProfileScreen() {
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: theme.background }]} edges={['top']}>
-      <View style={styles.pad}>
-        <Text style={[styles.title, { color: theme.text }]}>{name}</Text>
-        <Text style={[styles.sub, { color: theme.textMuted }]}>
-          {clubData?.nombre || 'Club'} · Partner
-        </Text>
-        <TouchableOpacity style={[styles.btn, { borderColor: theme.border }]} onPress={logout}>
-          <Text style={[styles.btnTxt, { color: theme.text }]}>Cerrar sesión</Text>
-        </TouchableOpacity>
-      </View>
+      <ScrollView contentContainerStyle={profileCardStyles.scroll} showsVerticalScrollIndicator={false}>
+        <View
+          style={[
+            profileCardStyles.card,
+            styles.dataCard,
+            { backgroundColor: theme.surface, borderColor: theme.border },
+          ]}
+        >
+          <Text style={[styles.title, { color: theme.text }]}>{name}</Text>
+          <Text style={[styles.sub, { color: theme.textMuted }]}>
+            {clubData?.nombre || 'Club'} · Partner
+          </Text>
+        </View>
+
+        <ProfileNotificationToggle />
+
+        <ProfileLogoutButton onPress={logout} />
+      </ScrollView>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   safe: { flex: 1 },
-  pad: { padding: 20 },
-  title: { fontSize: 22, fontWeight: '700' },
-  sub: { marginTop: 6, marginBottom: 24 },
-  btn: { borderWidth: 1, borderRadius: 10, paddingVertical: 12, alignItems: 'center' },
-  btnTxt: { fontWeight: '600' },
+  dataCard: { paddingHorizontal: 16, paddingVertical: 14 },
+  title: { fontSize: 18, fontWeight: '800' },
+  sub: { marginTop: 4, fontSize: 14 },
 });

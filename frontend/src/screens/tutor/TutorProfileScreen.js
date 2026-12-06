@@ -21,14 +21,13 @@ import { clubHeaders } from '../athlete/athleteApi';
 import { MIN_AGE_SELF_PAY } from '../../utils/ageHelper';
 import CoachScreenHeader from '../../components/CoachScreenHeader';
 import Foldable, { FoldableChevron } from '../../components/Foldable';
-import ProfileEditDataButton from '../../components/ProfileEditDataButton';
-import ProfileClubEntryButton from '../../components/ProfileClubEntryButton';
 import ProfileLogoutButton from '../../components/ProfileLogoutButton';
 import ProfileSwitchRoleButton from '../../components/ProfileSwitchRoleButton';
 import ProfileNotificationToggle from '../../components/ProfileNotificationToggle';
 import ProfileHeaderAvatar from '../../components/ProfileHeaderAvatar';
 import ProfileHeaderCredits from '../../components/ProfileHeaderCredits';
 import ProfileLinkRow from '../../components/ProfileLinkRow';
+import ProfileActionCard from '../../components/ProfileActionCard';
 import ProfileBenefitsSection from '../../components/ProfileBenefitsSection';
 import ProfileLoyaltySection from '../../components/ProfileLoyaltySection';
 import { readScreenCache, useCachedFocusLoad } from '../../hooks/useCachedFocusLoad';
@@ -164,132 +163,123 @@ export default function TutorProfileScreen({ navigation }) {
           </View>
         </View>
 
-        <ProfileBenefitsSection clubData={clubData} theme={theme} colorMarca={colorMarca} />
-        <ProfileLoyaltySection clubData={clubData} theme={theme} colorMarca={colorMarca} />
-
-        <View style={styles.actions}>
-          <View style={[styles.linkCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-            <ProfileLinkRow
-              icon="wallet-outline"
-              title="Cuotas"
-              subtitle="Tu cuota social y las de tus atletas"
-              onPress={() => navigation.navigate('TutorPayments')}
-              theme={theme}
-              badge={tabBadgeText(tab('cuotas'))}
-            />
-            <ProfileLinkRow
-              icon="tennisball-outline"
-              title="Alquiler"
-              subtitle="Reservá espacios y pagá con Mercado Pago"
-              onPress={() => navigation.navigate('MemberAlquiler')}
-              theme={theme}
-              isLast
-            />
-          </View>
-
-          {hijos.length > 0 ? (
-            <View
-              style={[
-                styles.paymentsDropdown,
-                { backgroundColor: theme.surface, borderColor: theme.border },
-              ]}
-            >
-              <TouchableOpacity
-                style={styles.paymentsToggle}
-                onPress={() => setPaymentsOpen((v) => !v)}
-                activeOpacity={0.75}
-              >
-                <Ionicons name="wallet-outline" size={22} color={theme.icon} />
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.paymentsToggleTitle, { color: theme.text }]}>Pagos en la app</Text>
-                  <Text style={[styles.paymentsToggleSub, { color: theme.textMuted }]}>
-                    {cuotasEnabledCount} de {hijos.length} con acceso a Cuotas en su perfil
-                  </Text>
-                </View>
-                <FoldableChevron open={paymentsOpen} color={theme.icon} size={22} />
-              </TouchableOpacity>
-
-              <Foldable open={paymentsOpen}>
-                <View style={[styles.paymentsBody, { borderTopColor: theme.border }]}>
-                  <Text style={[styles.sectionHint, { color: theme.textMuted }]}>
-                    Activá Cuotas en el perfil de cada atleta. Vos siempre podés pagar por ellos desde el botón Cuotas.
-                  </Text>
-                  {cuotasError ? (
-                    <Text style={[styles.errorTxt, { color: '#ef4444' }]}>{cuotasError}</Text>
-                  ) : null}
-                  {hijos.map((hijo, index) => {
-                    const enabled = hijo.cuotasEnApp !== false;
-                    const busy = String(savingCuotasId) === String(hijo._id);
-                    const isLast = index === hijos.length - 1;
-                    return (
-                      <View
-                        key={String(hijo._id)}
-                        style={[
-                          styles.switchRow,
-                          !isLast && { borderBottomColor: theme.border, borderBottomWidth: 1 },
-                        ]}
-                      >
-                        <View style={{ flex: 1, paddingRight: 12 }}>
-                          <Text style={[styles.switchName, { color: theme.text }]}>
-                            {formatUserName(hijo)}
-                          </Text>
-                          <Text style={[styles.switchHint, { color: theme.textMuted }]}>
-                            {enabled
-                              ? hijo.puedePagarEnApp
-                                ? 'Ve Cuotas en su perfil y puede pagar en la app'
-                                : `Ve Cuotas en su perfil; menores de ${MIN_AGE_SELF_PAY} años pagan solo por tutor`
-                              : 'No ve Cuotas en su perfil; solo vos podés pagar'}
-                          </Text>
-                        </View>
-                        {busy ? (
-                          <ButtonDotsLoader color={colorMarca} />
-                        ) : (
-                          <Switch
-                            value={enabled}
-                            onValueChange={(v) => toggleCuotasEnApp(hijo, v)}
-                            trackColor={{ false: theme.border, true: colorMarca + '88' }}
-                            thumbColor={enabled ? colorMarca : theme.textMuted}
-                          />
-                        )}
-                      </View>
-                    );
-                  })}
-                </View>
-              </Foldable>
-            </View>
-          ) : null}
-
-          {metricsAvailable ? (
+        {hijos.length > 0 ? (
+          <View
+            style={[
+              styles.paymentsDropdown,
+              { backgroundColor: theme.surface, borderColor: theme.border },
+            ]}
+          >
             <TouchableOpacity
-              style={[styles.metricsBtn, { borderColor: theme.border, backgroundColor: theme.surface }]}
-              onPress={() => navigation.navigate('TutorMetrics')}
+              style={styles.paymentsToggle}
+              onPress={() => setPaymentsOpen((v) => !v)}
               activeOpacity={0.75}
             >
-              <Ionicons name="analytics-outline" size={22} color={theme.icon} />
+              <Ionicons name="wallet-outline" size={22} color={theme.icon} />
               <View style={{ flex: 1 }}>
-                <Text style={[styles.metricsBtnTitle, { color: theme.text }]}>Métricas</Text>
-                <Text style={[styles.metricsBtnSub, { color: theme.textMuted }]}>
-                  Mediciones que el club compartió con vos
+                <Text style={[styles.paymentsToggleTitle, { color: theme.text }]}>Pagos en la app</Text>
+                <Text style={[styles.paymentsToggleSub, { color: theme.textMuted }]}>
+                  {cuotasEnabledCount} de {hijos.length} con acceso a Cuotas en su perfil
                 </Text>
               </View>
-              <Ionicons name="chevron-forward" size={22} color={theme.icon} />
+              <FoldableChevron open={paymentsOpen} color={theme.icon} size={22} />
             </TouchableOpacity>
-          ) : null}
 
-          <ProfileClubEntryButton
+            <Foldable open={paymentsOpen}>
+              <View style={[styles.paymentsBody, { borderTopColor: theme.border }]}>
+                <Text style={[styles.sectionHint, { color: theme.textMuted }]}>
+                  Activá Cuotas en el perfil de cada atleta. Vos siempre podés pagar por ellos desde el botón Cuotas.
+                </Text>
+                {cuotasError ? (
+                  <Text style={[styles.errorTxt, { color: '#ef4444' }]}>{cuotasError}</Text>
+                ) : null}
+                {hijos.map((hijo, index) => {
+                  const enabled = hijo.cuotasEnApp !== false;
+                  const busy = String(savingCuotasId) === String(hijo._id);
+                  const last = index === hijos.length - 1;
+                  return (
+                    <View
+                      key={String(hijo._id)}
+                      style={[
+                        styles.switchRow,
+                        !last && { borderBottomColor: theme.border, borderBottomWidth: 1 },
+                      ]}
+                    >
+                      <View style={{ flex: 1, paddingRight: 12 }}>
+                        <Text style={[styles.switchName, { color: theme.text }]}>
+                          {formatUserName(hijo)}
+                        </Text>
+                        <Text style={[styles.switchHint, { color: theme.textMuted }]}>
+                          {enabled
+                            ? hijo.puedePagarEnApp
+                              ? 'Ve Cuotas en su perfil y puede pagar en la app'
+                              : `Ve Cuotas en su perfil; menores de ${MIN_AGE_SELF_PAY} años pagan solo por tutor`
+                            : 'No ve Cuotas en su perfil; solo vos podés pagar'}
+                        </Text>
+                      </View>
+                      {busy ? (
+                        <ButtonDotsLoader color={colorMarca} />
+                      ) : (
+                        <Switch
+                          value={enabled}
+                          onValueChange={(v) => toggleCuotasEnApp(hijo, v)}
+                          trackColor={{ false: theme.border, true: colorMarca + '88' }}
+                          thumbColor={enabled ? colorMarca : theme.textMuted}
+                        />
+                      )}
+                    </View>
+                  );
+                })}
+              </View>
+            </Foldable>
+          </View>
+        ) : null}
+
+        <ProfileActionCard theme={theme}>
+          <ProfileBenefitsSection clubData={clubData} theme={theme} colorMarca={colorMarca} embedded />
+          <ProfileLoyaltySection clubData={clubData} theme={theme} colorMarca={colorMarca} embedded />
+          <ProfileLinkRow
+            icon="wallet-outline"
+            title="Cuotas"
+            subtitle="Tu cuota social y las de tus atletas"
+            onPress={() => navigation.navigate('TutorPayments')}
             theme={theme}
-            colorMarca={colorMarca}
-            onPress={() => navigation.navigate('ClubEntryQr')}
+            badge={tabBadgeText(tab('cuotas'))}
           />
-
-          <ProfileEditDataButton theme={theme} onPress={() => navigation.navigate('EditProfile')} />
-
-          <ProfileNotificationToggle />
-
-          <ProfileSwitchRoleButton theme={theme} colorMarca={colorMarca} />
+          <ProfileLinkRow
+            icon="tennisball-outline"
+            title="Alquiler"
+            subtitle="Reservá espacios y pagá con Mercado Pago"
+            onPress={() => navigation.navigate('MemberAlquiler')}
+            theme={theme}
+          />
+          {metricsAvailable ? (
+            <ProfileLinkRow
+              icon="analytics-outline"
+              title="Métricas"
+              subtitle="Mediciones que el club compartió con vos"
+              onPress={() => navigation.navigate('TutorMetrics')}
+              theme={theme}
+            />
+          ) : null}
+          <ProfileLinkRow
+            icon="qr-code-outline"
+            title="Mi QR de ingreso"
+            onPress={() => navigation.navigate('ClubEntryQr')}
+            theme={theme}
+          />
+          <ProfileNotificationToggle embedded />
+          <ProfileSwitchRoleButton theme={theme} colorMarca={colorMarca} embedded />
+          <ProfileLinkRow
+            icon="create-outline"
+            title="Editar datos"
+            onPress={() => navigation.navigate('EditProfile')}
+            theme={theme}
+            isLast
+          />
+        </ProfileActionCard>
 
         <ProfileLogoutButton onPress={logout} />
-        </View>
       </ScrollView>
     </SafeAreaView>
   );
@@ -303,6 +293,7 @@ const styles = StyleSheet.create({
   paymentsDropdown: {
     borderRadius: 12,
     borderWidth: 1.5,
+    marginTop: 16,
     marginBottom: 12,
     overflow: 'hidden',
   },

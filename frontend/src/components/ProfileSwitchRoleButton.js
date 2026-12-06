@@ -3,8 +3,16 @@ import { TouchableOpacity, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { getStoredUserRoles } from '../utils/roleSession';
 import { navigationRef } from '../navigation/navigationRef';
+import ProfileLinkRow from './ProfileLinkRow';
 
-export default function ProfileSwitchRoleButton({ theme, colorMarca, onPress, style }) {
+export default function ProfileSwitchRoleButton({
+  theme,
+  colorMarca,
+  onPress,
+  style,
+  embedded = false,
+  isLast = false,
+}) {
   const [multi, setMulti] = useState(false);
 
   useEffect(() => {
@@ -27,6 +35,18 @@ export default function ProfileSwitchRoleButton({ theme, colorMarca, onPress, st
         navigationRef.navigate('SelectRole', { fromProfile: true });
       }
     });
+
+  if (embedded) {
+    return (
+      <ProfileLinkRow
+        icon="swap-horizontal"
+        title="Cambiar rol"
+        onPress={handlePress}
+        theme={theme}
+        isLast={isLast}
+      />
+    );
+  }
 
   return (
     <TouchableOpacity

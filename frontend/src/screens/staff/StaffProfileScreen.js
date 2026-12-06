@@ -19,8 +19,6 @@ import { isoCalendarDateToDisplay } from '../../utils/dateDisplay';
 import { persistUserTokensFromProfile } from '../../utils/profileTokens';
 import { formatRolStaff } from './staffUtils';
 import CoachScreenHeader from '../../components/CoachScreenHeader';
-import ProfileEditDataButton from '../../components/ProfileEditDataButton';
-import ProfileClubEntryButton from '../../components/ProfileClubEntryButton';
 import ProfileLogoutButton from '../../components/ProfileLogoutButton';
 import ProfileSwitchRoleButton from '../../components/ProfileSwitchRoleButton';
 import ProfileNotificationToggle from '../../components/ProfileNotificationToggle';
@@ -28,6 +26,8 @@ import ProfileHeaderAvatar from '../../components/ProfileHeaderAvatar';
 import ProfileHeaderCredits from '../../components/ProfileHeaderCredits';
 import { readScreenCache, useCachedFocusLoad } from '../../hooks/useCachedFocusLoad';
 import ProfileInfoRow, { profileCardStyles } from '../../components/ProfileInfoRow';
+import ProfileLinkRow from '../../components/ProfileLinkRow';
+import ProfileActionCard from '../../components/ProfileActionCard';
 import ProfileBenefitsSection from '../../components/ProfileBenefitsSection';
 import ProfileLoyaltySection from '../../components/ProfileLoyaltySection';
 import ProfileCuotasLink from '../../components/ProfileCuotasLink';
@@ -127,21 +127,26 @@ export default function StaffProfileScreen({ navigation }) {
           </View>
         )}
 
-        <ProfileBenefitsSection clubData={clubData} theme={theme} colorMarca={colorMarca} />
-        <ProfileLoyaltySection clubData={clubData} theme={theme} colorMarca={colorMarca} />
-        <ProfileCuotasLink navigation={navigation} theme={theme} />
-
-        <ProfileClubEntryButton
-          theme={theme}
-          colorMarca={colorMarca}
-          onPress={() => navigation.navigate('ClubEntryQr')}
-        />
-
-        <ProfileEditDataButton theme={theme} onPress={() => navigation.navigate('EditProfile')} />
-
-        <ProfileNotificationToggle />
-
-        <ProfileSwitchRoleButton theme={theme} colorMarca={colorMarca} />
+        <ProfileActionCard theme={theme}>
+          <ProfileBenefitsSection clubData={clubData} theme={theme} colorMarca={colorMarca} embedded />
+          <ProfileLoyaltySection clubData={clubData} theme={theme} colorMarca={colorMarca} embedded />
+          <ProfileCuotasLink navigation={navigation} theme={theme} embedded />
+          <ProfileLinkRow
+            icon="qr-code-outline"
+            title="Mi QR de ingreso"
+            onPress={() => navigation.navigate('ClubEntryQr')}
+            theme={theme}
+          />
+          <ProfileNotificationToggle embedded />
+          <ProfileSwitchRoleButton theme={theme} colorMarca={colorMarca} embedded />
+          <ProfileLinkRow
+            icon="create-outline"
+            title="Editar datos"
+            onPress={() => navigation.navigate('EditProfile')}
+            theme={theme}
+            isLast
+          />
+        </ProfileActionCard>
 
         <ProfileLogoutButton onPress={logout} />
       </ScrollView>

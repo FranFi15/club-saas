@@ -1,5 +1,5 @@
 import React, { useCallback, useContext, useEffect, useState } from 'react';
-import { View, Text, Switch, Linking, Platform } from 'react-native';
+import { View, Text, Switch, Linking, Platform, AppState, StyleSheet } from 'react-native';
 import ButtonDotsLoader from './ButtonDotsLoader';
 import { Ionicons } from '@expo/vector-icons';
 import { ClubContext } from '../context/ClubContext';
@@ -11,13 +11,20 @@ import {
   enablePushNotifications,
   getNotificationPermissionStatus,
   isPushEnabledByUser,
-  isPushSupportedOnDevice,
+  isExpoGo,
 } from '../services/pushNotifications';
 
-export default function ProfileNotificationToggle() {
+/** Show the toggle on iOS/Android app builds (hide on web / Expo Go). */
+function canShowPushToggle() {
+  if (isExpoGo()) return false;
+  return Platform.OS === 'ios' || Platform.OS === 'android';
+}
+
+export default function ProfileNotificationToggle({ embedded = false, isLast = false }) {
   const { clubData } = useContext(ClubContext);
   const { theme } = useContext(ThemeContext);
   const colorMarca = clubData?.primaryColor || '#3b82f6';
+  const show = canShowPushToggle();
 
   const [enabled, setEnabled] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -30,21 +37,29 @@ export default function ProfileNotificationToggle() {
   });
 
   const loadState = useCallback(async () => {
-    if (!isPushSupportedOnDevice()) {
+    if (!show) {
       setLoading(false);
+      setEnabled(false);
       return;
     }
     const userEnabled = await isPushEnabledByUser();
     const permission = await getNotificationPermissionStatus();
     setEnabled(userEnabled && permission === 'granted');
     setLoading(false);
-  }, []);
+  }, [show]);
 
   useEffect(() => {
     loadState();
   }, [loadState]);
 
-  if (!isPushSupportedOnDevice()) return null;
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') loadState();
+    });
+    return () => sub.remove();
+  }, [loadState]);
+
+  if (!show) return null;
 
   const showAlert = (title, message, onConfirm) => {
     setAlertConfig({
@@ -99,40 +114,50 @@ export default function ProfileNotificationToggle() {
     }
   };
 
+  const row = (
+    <View
+      style={[
+        styles.row,
+        {
+          borderBottomColor: theme.border,
+          borderBottomWidth: embedded && !isLast ? 1 : 0,
+          paddingHorizontal: embedded ? 0 : 16,
+        },
+      ]}
+    >
+      <Ionicons name="notifications-outline" size={18} color={theme.icon} />
+      <Text style={[styles.title, { color: theme.text }]}>Permitir notificaciones</Text>
+      {loading || busy ? (
+        <ButtonDotsLoader color="#64748b" />
+      ) : (
+        <Switch
+          value={enabled}
+          onValueChange={handleToggle}
+          trackColor={{ false: theme.border, true: colorMarca + '88' }}
+          thumbColor={enabled ? colorMarca : theme.textMuted}
+        />
+      )}
+    </View>
+  );
+
   return (
     <>
-      <View
-        style={[
-          profileCardStyles.card,
-          {
-            backgroundColor: theme.surface,
-            borderColor: theme.border,
-            flexDirection: 'row',
-            alignItems: 'center',
-            paddingVertical: 14,
-            paddingHorizontal: 16,
-            gap: 12,
-          },
-        ]}
-      >
-        <Ionicons name="notifications-outline" size={22} color={theme.icon} />
-        <View style={{ flex: 1 }}>
-          <Text style={{ color: theme.text, fontSize: 15, fontWeight: '700' }}>Notificaciones</Text>
-          <Text style={{ color: theme.textMuted, fontSize: 13, marginTop: 2, lineHeight: 18 }}>
-            Avisos de cuotas, entrenamientos y novedades del club
-          </Text>
+      {embedded ? (
+        row
+      ) : (
+        <View
+          style={[
+            profileCardStyles.card,
+            {
+              backgroundColor: theme.surface,
+              borderColor: theme.border,
+              paddingVertical: 2,
+            },
+          ]}
+        >
+          {row}
         </View>
-        {loading || busy ? (
-          <ButtonDotsLoader color="#64748b" />
-        ) : (
-          <Switch
-            value={enabled}
-            onValueChange={handleToggle}
-            trackColor={{ false: theme.border, true: colorMarca + '88' }}
-            thumbColor={enabled ? colorMarca : theme.textMuted}
-          />
-        )}
-      </View>
+      )}
 
       <CustomAlert
         visible={alertConfig.visible}
@@ -143,3 +168,14 @@ export default function ProfileNotificationToggle() {
     </>
   );
 }
+
+const styles = StyleSheet.create({
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minHeight: 58,
+    paddingVertical: 12,
+  },
+  title: { flex: 1, fontSize: 14, fontWeight: '700' },
+});

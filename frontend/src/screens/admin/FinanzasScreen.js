@@ -1914,24 +1914,6 @@ export default function FinanzasScreen({ route }) {
             : undefined
         }
         onDeletePayment={canRunPeriodActions ? deleteHistoryPayment : undefined}
-        onAdvance={
-          canRunPeriodActions
-            ? () => {
-                const a = historyAtleta;
-                setHistoryModal(false);
-                openAdvance(a);
-              }
-            : undefined
-        }
-        onPastCuotas={
-          canRunPeriodActions
-            ? () => {
-                const a = historyAtleta;
-                setHistoryModal(false);
-                openPastCuotas(a);
-              }
-            : undefined
-        }
         canDelete={canRunPeriodActions}
         onDismiss={handleNestedModalDismissed}
       />

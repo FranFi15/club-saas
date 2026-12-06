@@ -43,6 +43,7 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
+    minHeight: 58,
     paddingVertical: 12,
     borderBottomWidth: 1,
     gap: 10,

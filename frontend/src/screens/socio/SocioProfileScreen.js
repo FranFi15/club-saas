@@ -8,8 +8,6 @@ import { useMember } from '../../context/MemberContext';
 import { getToken } from '../../utils/storage';
 import { isoCalendarDateToDisplay } from '../../utils/dateDisplay';
 import CoachScreenHeader from '../../components/CoachScreenHeader';
-import ProfileEditDataButton from '../../components/ProfileEditDataButton';
-import ProfileClubEntryButton from '../../components/ProfileClubEntryButton';
 import ProfileLogoutButton from '../../components/ProfileLogoutButton';
 import ProfileSwitchRoleButton from '../../components/ProfileSwitchRoleButton';
 import ProfileNotificationToggle from '../../components/ProfileNotificationToggle';
@@ -17,6 +15,7 @@ import ProfileHeaderAvatar from '../../components/ProfileHeaderAvatar';
 import ProfileHeaderCredits from '../../components/ProfileHeaderCredits';
 import ProfileInfoRow, { profileCardStyles } from '../../components/ProfileInfoRow';
 import ProfileLinkRow from '../../components/ProfileLinkRow';
+import ProfileActionCard from '../../components/ProfileActionCard';
 import { readScreenCache, useCachedFocusLoad } from '../../hooks/useCachedFocusLoad';
 import { useBadges } from '../../context/BadgeContext';
 import { tabBadgeText } from '../../utils/tabBadgeLabel';
@@ -103,7 +102,7 @@ export default function SocioProfileScreen({ navigation }) {
           <ProfileInfoRow icon="mail-outline" label="Email" value={emailHint || profile?.email} theme={theme} isLast />
         </View>
 
-        <View style={[profileCardStyles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+        <ProfileActionCard theme={theme}>
           <ProfileLinkRow
             icon="chatbubbles-outline"
             title="Chat"
@@ -126,21 +125,23 @@ export default function SocioProfileScreen({ navigation }) {
             subtitle="Reservá espacios y pagá con Mercado Pago"
             onPress={() => navigation.navigate('MemberAlquiler')}
             theme={theme}
+          />
+          <ProfileLinkRow
+            icon="qr-code-outline"
+            title="Mi QR de ingreso"
+            onPress={() => navigation.navigate('ClubEntryQr')}
+            theme={theme}
+          />
+          <ProfileNotificationToggle embedded />
+          <ProfileSwitchRoleButton theme={theme} colorMarca={colorMarca} embedded />
+          <ProfileLinkRow
+            icon="create-outline"
+            title="Editar datos"
+            onPress={() => navigation.navigate('EditProfile')}
+            theme={theme}
             isLast
           />
-        </View>
-
-        <ProfileClubEntryButton
-          theme={theme}
-          colorMarca={colorMarca}
-          onPress={() => navigation.navigate('ClubEntryQr')}
-        />
-
-        <ProfileEditDataButton theme={theme} onPress={() => navigation.navigate('EditProfile')} />
-
-        <ProfileNotificationToggle />
-
-        <ProfileSwitchRoleButton theme={theme} colorMarca={colorMarca} />
+        </ProfileActionCard>
 
         <ProfileLogoutButton onPress={logout} />
       </ScrollView>

@@ -83,7 +83,14 @@ function rewardExhausted(r) {
  * Uses a single Modal (list ↔ voucher) to avoid nested-modal freezes on Canjear.
  * asScreen: render as full tab/page content instead of profile row + sheet.
  */
-export default function ProfileLoyaltySection({ clubData, theme, colorMarca, asScreen = false }) {
+export default function ProfileLoyaltySection({
+  clubData,
+  theme,
+  colorMarca,
+  asScreen = false,
+  embedded = false,
+  isLast = false,
+}) {
   const cc = colorMarca || '#3b82f6';
   const cacheKey = clubData?.urlIdentifier
     ? `profile-loyalty:${clubData.urlIdentifier}${asScreen ? ':screen' : ''}`
@@ -181,6 +188,7 @@ export default function ProfileLoyaltySection({ clubData, theme, colorMarca, asS
   }, [textBenefits, sponsorFilter]);
 
   if (loading && !me) {
+    if (embedded) return null;
     return (
       <View
         style={[
@@ -657,23 +665,32 @@ export default function ProfileLoyaltySection({ clubData, theme, colorMarca, asS
     );
   }
 
+  const triggerRow = (
+    <ProfileLinkRow
+      icon="circle-multiple"
+      IconComponent={MaterialCommunityIcons}
+      title="Canjes y Beneficios"
+      subtitle={subtitle}
+      onPress={() => {
+        setVoucher(null);
+        setSponsorFilter('');
+        setTab('canjes');
+        setOpen(true);
+      }}
+      theme={theme}
+      isLast={embedded ? isLast : true}
+    />
+  );
+
   return (
     <>
-      <View style={[profileCardStyles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-        <ProfileLinkRow
-          icon="circle-multiple"
-          IconComponent={MaterialCommunityIcons}
-          title="Canjes y Beneficios"
-          subtitle={subtitle}
-          onPress={() => {
-            setVoucher(null);
-            setSponsorFilter('');
-            setTab('canjes');
-            setOpen(true);
-          }}
-          theme={theme}
-        />
-      </View>
+      {embedded ? (
+        triggerRow
+      ) : (
+        <View style={[profileCardStyles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+          {triggerRow}
+        </View>
+      )}
 
       <Modal visible={open} animationType="slide" transparent onRequestClose={closeSheet}>
         <View style={styles.overlay}>

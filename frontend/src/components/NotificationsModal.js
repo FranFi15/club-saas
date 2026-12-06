@@ -35,45 +35,39 @@ function formatWhen(iso) {
   }
 }
 
-const TIPO_ICON = {
-  cuota_vencida: 'alert-circle',
-  cuota_proxima: 'time',
-  pago_registrado: 'checkmark-circle',
-  intercambio_espacio: 'swap-horizontal',
-  noticia: 'newspaper',
-  documentacion: 'document-attach',
-  documentacion_entregada: 'document-text',
-  recurso: 'folder-open',
-  consulta_pendiente: 'calendar',
-  consulta_confirmada: 'checkmark-circle',
-  consulta_rechazada: 'close-circle',
-  socio_alta: 'person-add',
-  dni_solicitado: 'id-card',
-  dni_cargado: 'id-card',
-  general: 'notifications',
+/** Icon + accent per notification tipo (fixed; no index rotation). */
+const TIPO_STYLE = {
+  cuota_vencida: { icon: 'alert-circle', accent: '#ef4444' },
+  cuota_proxima: { icon: 'time', accent: '#f59e0b' },
+  pago_registrado: { icon: 'checkmark-circle', accent: '#01c3a8' },
+  intercambio_espacio: { icon: 'swap-horizontal', accent: '#f97316' },
+  noticia: { icon: 'newspaper', accent: '#1890ff' },
+  documentacion: { icon: 'document-attach', accent: '#ffb741' },
+  documentacion_entregada: { icon: 'document-text', accent: '#ffb741' },
+  recurso: { icon: 'folder-open', accent: '#1890ff' },
+  consulta_pendiente: { icon: 'calendar', accent: '#6366f1' },
+  consulta_confirmada: { icon: 'checkmark-circle', accent: '#01c3a8' },
+  consulta_rechazada: { icon: 'close-circle', accent: '#ef4444' },
+  socio_alta: { icon: 'person-add', accent: '#01c3a8' },
+  dni_solicitado: { icon: 'id-card', accent: '#f59e0b' },
+  dni_cargado: { icon: 'id-card', accent: '#01c3a8' },
+  prueba_expirada: { icon: 'hourglass', accent: '#ef4444' },
+  partido_informe: { icon: 'trophy', accent: '#1890ff' },
+  deportivo: { icon: 'fitness', accent: '#1890ff' },
+  salud: { icon: 'medkit', accent: '#14b8a6' },
+  creditos_canje: { icon: 'gift', accent: '#8b5cf6' },
+  creditos_ganados: { icon: 'sparkles', accent: '#8b5cf6' },
+  creditos_ajuste: { icon: 'options', accent: '#8b5cf6' },
+  creditos_cuota: { icon: 'card', accent: '#8b5cf6' },
+  creditos_expiracion: { icon: 'timer', accent: '#f59e0b' },
+  chat: { icon: 'chatbubbles', accent: '#1890ff' },
+  general: { icon: 'notifications', accent: '#64748b' },
 };
 
-/** Accents from kristen17 wBwNEdZ (teal / blue / gold). */
-const MESSAGE_THEMES = [
-  { accent: '#01c3a8', wash: '#107667' },
-  { accent: '#1890ff', wash: '#00458f' },
-  { accent: '#ffb741', wash: '#ffb741' },
-];
+const DEFAULT_STYLE = { icon: 'notifications-outline', accent: '#64748b' };
 
-function themeForItem(item, index) {
-  if (item.tipo === 'cuota_vencida' || item.tipo === 'consulta_rechazada') {
-    return { accent: '#ef4444', wash: '#ef4444' };
-  }
-  if (item.tipo === 'pago_registrado' || item.tipo === 'consulta_confirmada') {
-    return MESSAGE_THEMES[0];
-  }
-  if (item.tipo === 'noticia' || item.tipo === 'recurso') {
-    return MESSAGE_THEMES[1];
-  }
-  if (item.tipo === 'documentacion' || item.tipo === 'documentacion_entregada') {
-    return MESSAGE_THEMES[2];
-  }
-  return MESSAGE_THEMES[index % MESSAGE_THEMES.length];
+function styleForItem(item) {
+  return TIPO_STYLE[item?.tipo] || DEFAULT_STYLE;
 }
 
 export default function NotificationsModal({ visible, onClose }) {
@@ -356,11 +350,11 @@ export default function NotificationsModal({ visible, onClose }) {
     </TouchableOpacity>
   );
 
-  const renderNotificationItem = ({ item, index }) => {
-    const icon = TIPO_ICON[item.tipo] || 'notifications-outline';
+  const renderNotificationItem = ({ item }) => {
+    const { icon, accent } = styleForItem(item);
     const hasTarget = !!getNotificationTarget(item, navCtx);
     const unread = !item.leida;
-    const { accent, wash } = themeForItem(item, index);
+    const wash = accent;
 
     return (
       <HoverRevealSwipeable

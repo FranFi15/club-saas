@@ -114,6 +114,8 @@ export default function MemberPaymentsScreen({ navigation }) {
   const [draftMonth, setDraftMonth] = useState(currentPeriod);
   const [draftDesde, setDraftDesde] = useState(() => shiftMonth(currentPeriod().mes, currentPeriod().anio, -2));
   const [draftHasta, setDraftHasta] = useState(currentPeriod);
+  /** Nested Mes/Año picker: { key: 'month'|'desde'|'hasta', field: 'mes'|'anio' } */
+  const [periodFieldPicker, setPeriodFieldPicker] = useState(null);
   const [payingId, setPayingId] = useState(null);
   const [payingSelected, setPayingSelected] = useState(false);
   const [downloadingReciboId, setDownloadingReciboId] = useState(null);
@@ -466,7 +468,13 @@ export default function MemberPaymentsScreen({ navigation }) {
     setDraftMonth(periodMonth);
     setDraftDesde(periodDesde);
     setDraftHasta(periodHasta);
+    setPeriodFieldPicker(null);
     setPeriodFilterOpen(true);
+  };
+
+  const closePeriodFilter = () => {
+    setPeriodFieldPicker(null);
+    setPeriodFilterOpen(false);
   };
 
   const applyPeriodFilter = () => {
@@ -480,7 +488,45 @@ export default function MemberPaymentsScreen({ navigation }) {
     setPeriodMonth(draftMonth);
     setPeriodDesde(desde);
     setPeriodHasta(hasta);
+    setPeriodFieldPicker(null);
     setPeriodFilterOpen(false);
+  };
+
+  const yearOptions = useMemo(() => {
+    const nowY = new Date().getFullYear();
+    const years = new Set();
+    for (let y = nowY - 6; y <= nowY + 2; y += 1) years.add(y);
+    const payments = isTutor ? familyData?.payments || [] : list || [];
+    for (const p of payments) {
+      const y = Number(p?.anio);
+      if (Number.isFinite(y) && y > 2000 && y < 2100) years.add(y);
+    }
+    years.add(draftMonth.anio);
+    years.add(draftDesde.anio);
+    years.add(draftHasta.anio);
+    return [...years].sort((a, b) => b - a);
+  }, [isTutor, familyData?.payments, list, draftMonth.anio, draftDesde.anio, draftHasta.anio]);
+
+  const getDraftPeriodValue = (key) => {
+    if (key === 'desde') return draftDesde;
+    if (key === 'hasta') return draftHasta;
+    return draftMonth;
+  };
+
+  const setDraftPeriodValue = (key, next) => {
+    if (key === 'desde') setDraftDesde(next);
+    else if (key === 'hasta') setDraftHasta(next);
+    else setDraftMonth(next);
+  };
+
+  const pickPeriodField = (key, field, raw) => {
+    const current = getDraftPeriodValue(key);
+    const next =
+      field === 'mes'
+        ? { ...current, mes: Number(raw) }
+        : { ...current, anio: Number(raw) };
+    setDraftPeriodValue(key, next);
+    setPeriodFieldPicker(null);
   };
 
   const periodChipLabel = useMemo(() => {
@@ -517,18 +563,42 @@ export default function MemberPaymentsScreen({ navigation }) {
     return `No hay cuotas entre ${MESES_CORTO[periodDesde.mes - 1]} ${periodDesde.anio} y ${MESES_CORTO[periodHasta.mes - 1]} ${periodHasta.anio}.`;
   }, [periodMode, periodMonth, periodDesde, periodHasta]);
 
-  const monthPickerRow = (label, value, setValue) => (
+  const monthYearFields = (label, key, value) => (
     <View style={styles.monthBlock}>
-      <Text style={[styles.monthLabel, { color: theme.textMuted }]}>{label}</Text>
-      <View style={[styles.monthPickerRow, { borderColor: theme.border }]}>
-        <TouchableOpacity onPress={() => setValue(shiftMonth(value.mes, value.anio, -1))} hitSlop={8}>
-          <Ionicons name="chevron-back" size={20} color={theme.text} />
+      {label ? <Text style={[styles.monthLabel, { color: theme.textMuted }]}>{label}</Text> : null}
+      <View style={styles.monthYearRow}>
+        <TouchableOpacity
+          style={[
+            styles.monthYearField,
+            {
+              borderColor: theme.border,
+              backgroundColor: theme.background,
+            },
+          ]}
+          onPress={() => setPeriodFieldPicker({ key, field: 'mes' })}
+          accessibilityRole="button"
+          accessibilityLabel={`Elegir mes${label ? ` (${label})` : ''}`}
+        >
+          <Text style={[styles.monthYearFieldTxt, { color: theme.text }]} numberOfLines={1}>
+            {MESES[value.mes - 1]}
+          </Text>
+          <Ionicons name="chevron-down" size={16} color={theme.textMuted} />
         </TouchableOpacity>
-        <Text style={[styles.monthPickerTxt, { color: theme.text }]}>
-          {MESES[value.mes - 1]} {value.anio}
-        </Text>
-        <TouchableOpacity onPress={() => setValue(shiftMonth(value.mes, value.anio, 1))} hitSlop={8}>
-          <Ionicons name="chevron-forward" size={20} color={theme.text} />
+        <TouchableOpacity
+          style={[
+            styles.monthYearField,
+            styles.yearField,
+            {
+              borderColor: theme.border,
+              backgroundColor: theme.background,
+            },
+          ]}
+          onPress={() => setPeriodFieldPicker({ key, field: 'anio' })}
+          accessibilityRole="button"
+          accessibilityLabel={`Elegir año${label ? ` (${label})` : ''}`}
+        >
+          <Text style={[styles.monthYearFieldTxt, { color: theme.text }]}>{value.anio}</Text>
+          <Ionicons name="chevron-down" size={16} color={theme.textMuted} />
         </TouchableOpacity>
       </View>
     </View>
@@ -881,57 +951,115 @@ export default function MemberPaymentsScreen({ navigation }) {
         transparent
         animationType="fade"
         presentationStyle={Platform.OS === 'ios' ? 'overFullScreen' : undefined}
-        onRequestClose={() => setPeriodFilterOpen(false)}
+        onRequestClose={() => {
+          if (periodFieldPicker) setPeriodFieldPicker(null);
+          else closePeriodFilter();
+        }}
       >
         <View style={styles.menuOverlay}>
-          <Pressable style={styles.menuBackdrop} onPress={() => setPeriodFilterOpen(false)} />
+          <Pressable
+            style={styles.menuBackdrop}
+            onPress={() => {
+              if (periodFieldPicker) setPeriodFieldPicker(null);
+              else closePeriodFilter();
+            }}
+          />
           <View style={[styles.menuSheet, { backgroundColor: theme.surface }]}>
-            <Text style={[styles.menuTitle, { color: theme.text }]}>Filtrar por período</Text>
-            {PERIOD_MODES.map((opt) => {
-              const active = draftPeriodMode === opt.value;
-              return (
+            {periodFieldPicker ? (
+              <>
                 <TouchableOpacity
-                  key={opt.value}
-                  style={[styles.menuItem, active && { backgroundColor: `${colorMarca}14` }]}
-                  onPress={() => setDraftPeriodMode(opt.value)}
+                  style={styles.fieldPickerBack}
+                  onPress={() => setPeriodFieldPicker(null)}
+                  hitSlop={8}
                 >
-                  <Ionicons
-                    name={active ? 'checkmark-circle' : 'ellipse-outline'}
-                    size={20}
-                    color={active ? colorMarca : theme.textMuted}
-                  />
-                  <Text style={[styles.menuItemText, { color: active ? colorMarca : theme.text }]}>
-                    {opt.label}
+                  <Ionicons name="chevron-back" size={20} color={theme.text} />
+                  <Text style={[styles.menuTitle, { color: theme.text, marginBottom: 0 }]}>
+                    {periodFieldPicker.field === 'mes' ? 'Elegir mes' : 'Elegir año'}
                   </Text>
                 </TouchableOpacity>
-              );
-            })}
+                <ScrollView style={styles.fieldPickerList} bounces={false}>
+                  {(periodFieldPicker.field === 'mes'
+                    ? MESES.map((label, idx) => ({ value: idx + 1, label }))
+                    : yearOptions.map((y) => ({ value: y, label: String(y) }))
+                  ).map((opt) => {
+                    const current = getDraftPeriodValue(periodFieldPicker.key);
+                    const active =
+                      periodFieldPicker.field === 'mes'
+                        ? Number(current.mes) === Number(opt.value)
+                        : Number(current.anio) === Number(opt.value);
+                    return (
+                      <TouchableOpacity
+                        key={String(opt.value)}
+                        style={[styles.menuItem, active && { backgroundColor: `${colorMarca}14` }]}
+                        onPress={() =>
+                          pickPeriodField(periodFieldPicker.key, periodFieldPicker.field, opt.value)
+                        }
+                      >
+                        <Ionicons
+                          name={active ? 'checkmark-circle' : 'ellipse-outline'}
+                          size={20}
+                          color={active ? colorMarca : theme.textMuted}
+                        />
+                        <Text
+                          style={[styles.menuItemText, { color: active ? colorMarca : theme.text }]}
+                        >
+                          {opt.label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
+              </>
+            ) : (
+              <>
+                <Text style={[styles.menuTitle, { color: theme.text }]}>Filtrar por período</Text>
+                {PERIOD_MODES.map((opt) => {
+                  const active = draftPeriodMode === opt.value;
+                  return (
+                    <TouchableOpacity
+                      key={opt.value}
+                      style={[styles.menuItem, active && { backgroundColor: `${colorMarca}14` }]}
+                      onPress={() => setDraftPeriodMode(opt.value)}
+                    >
+                      <Ionicons
+                        name={active ? 'checkmark-circle' : 'ellipse-outline'}
+                        size={20}
+                        color={active ? colorMarca : theme.textMuted}
+                      />
+                      <Text style={[styles.menuItemText, { color: active ? colorMarca : theme.text }]}>
+                        {opt.label}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
 
-            {draftPeriodMode === 'month' ? (
-              <View style={styles.periodPickers}>
-                {monthPickerRow('Mes', draftMonth, setDraftMonth)}
-              </View>
-            ) : null}
+                {draftPeriodMode === 'month' ? (
+                  <View style={styles.periodPickers}>
+                    {monthYearFields(null, 'month', draftMonth)}
+                  </View>
+                ) : null}
 
-            {draftPeriodMode === 'range' ? (
-              <View style={styles.periodPickers}>
-                {monthPickerRow('Desde', draftDesde, setDraftDesde)}
-                {monthPickerRow('Hasta', draftHasta, setDraftHasta)}
-              </View>
-            ) : null}
+                {draftPeriodMode === 'range' ? (
+                  <View style={styles.periodPickers}>
+                    {monthYearFields('Desde', 'desde', draftDesde)}
+                    {monthYearFields('Hasta', 'hasta', draftHasta)}
+                  </View>
+                ) : null}
 
-            <TouchableOpacity
-              style={[styles.applyBtn, { backgroundColor: colorMarca }]}
-              onPress={applyPeriodFilter}
-            >
-              <Text style={styles.applyBtnTxt}>Aplicar</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.menuCancel, { borderTopColor: theme.border }]}
-              onPress={() => setPeriodFilterOpen(false)}
-            >
-              <Text style={{ color: theme.textMuted, fontWeight: '600' }}>Cancelar</Text>
-            </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.applyBtn, { backgroundColor: colorMarca }]}
+                  onPress={applyPeriodFilter}
+                >
+                  <Text style={styles.applyBtnTxt}>Aplicar</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.menuCancel, { borderTopColor: theme.border }]}
+                  onPress={closePeriodFilter}
+                >
+                  <Text style={{ color: theme.textMuted, fontWeight: '600' }}>Cancelar</Text>
+                </TouchableOpacity>
+              </>
+            )}
           </View>
         </View>
       </Modal>
@@ -1078,16 +1206,28 @@ const styles = StyleSheet.create({
   periodPickers: { marginTop: 8, gap: 12, paddingHorizontal: 4 },
   monthBlock: { gap: 6 },
   monthLabel: { fontSize: 12, fontWeight: '600' },
-  monthPickerRow: {
+  monthYearRow: { flexDirection: 'row', gap: 8 },
+  monthYearField: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 6,
     borderWidth: 1,
     borderRadius: 8,
-    paddingVertical: 10,
+    paddingVertical: 12,
     paddingHorizontal: 12,
   },
-  monthPickerTxt: { fontSize: 15, fontWeight: '700', minWidth: 120, textAlign: 'center' },
+  yearField: { flex: 0.55 },
+  monthYearFieldTxt: { fontSize: 15, fontWeight: '700', flexShrink: 1 },
+  fieldPickerBack: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginBottom: 8,
+    paddingHorizontal: 0,
+  },
+  fieldPickerList: { maxHeight: 360 },
   applyBtn: {
     marginTop: 16,
     borderRadius: 8,

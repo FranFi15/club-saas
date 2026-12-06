@@ -1,5 +1,15 @@
 import React, { useEffect, useState, useCallback, useContext, useMemo } from 'react';
-import { View, Text, Modal, TouchableOpacity, FlatList, StyleSheet, Platform } from 'react-native';
+import {
+  View,
+  Text,
+  Modal,
+  TouchableOpacity,
+  FlatList,
+  StyleSheet,
+  Platform,
+  Pressable,
+  ScrollView,
+} from 'react-native';
 import ClubSpinLoader from '../../../components/ClubSpinLoader';
 import ButtonDotsLoader from '../../../components/ButtonDotsLoader';
 import { Ionicons } from '@expo/vector-icons';
@@ -13,6 +23,27 @@ import { ThemeContext } from '../../../context/ThemeContext';
 import { formatUserName } from '../../../utils/listSort';
 
 const HISTORY_PAGE_SIZE = 30;
+const MESES_CORTO = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+const PERIOD_MODES = [
+  { value: 'all', label: 'Todas las cuotas' },
+  { value: 'month', label: 'Un mes' },
+  { value: 'range', label: 'Desde / hasta' },
+];
+
+function shiftMonth(mes, anio, delta) {
+  const idx = anio * 12 + (mes - 1) + delta;
+  const wrapped = ((idx % 12) + 12) % 12;
+  return { mes: wrapped + 1, anio: Math.floor((idx - wrapped) / 12) };
+}
+
+function periodIndex(mes, anio) {
+  return Number(anio) * 12 + (Number(mes) - 1);
+}
+
+function currentPeriod() {
+  const now = new Date();
+  return { mes: now.getMonth() + 1, anio: now.getFullYear() };
+}
 
 function canPayPayment(p) {
   return p?.estado === 'pendiente' || p?.estado === 'vencido';
@@ -28,8 +59,6 @@ export default function PaymentHistoryModal({
   onPay,
   onSelectPayments,
   onDeletePayment,
-  onAdvance,
-  onPastCuotas,
   canDelete = true,
   refreshKey = 0,
   onDismiss,
@@ -45,6 +74,20 @@ export default function PaymentHistoryModal({
   const [bulkReciboBusy, setBulkReciboBusy] = useState(false);
   const [selectReciboOpen, setSelectReciboOpen] = useState(false);
   const [deletingId, setDeletingId] = useState(null);
+  const [periodMode, setPeriodMode] = useState('all');
+  const [periodMonth, setPeriodMonth] = useState(currentPeriod);
+  const [periodDesde, setPeriodDesde] = useState(() =>
+    shiftMonth(currentPeriod().mes, currentPeriod().anio, -2),
+  );
+  const [periodHasta, setPeriodHasta] = useState(currentPeriod);
+  const [periodFilterOpen, setPeriodFilterOpen] = useState(false);
+  const [draftPeriodMode, setDraftPeriodMode] = useState('all');
+  const [draftMonth, setDraftMonth] = useState(currentPeriod);
+  const [draftDesde, setDraftDesde] = useState(() =>
+    shiftMonth(currentPeriod().mes, currentPeriod().anio, -2),
+  );
+  const [draftHasta, setDraftHasta] = useState(currentPeriod);
+  const [periodFieldPicker, setPeriodFieldPicker] = useState(null);
   const [alertConfig, setAlertConfig] = useState({
     visible: false,
     title: '',
@@ -75,6 +118,22 @@ export default function PaymentHistoryModal({
     });
   }, []);
 
+  const periodParams = useMemo(() => {
+    if (periodMode === 'month') {
+      return { period: 'month', mes: periodMonth.mes, anio: periodMonth.anio };
+    }
+    if (periodMode === 'range') {
+      return {
+        period: 'range',
+        desdeMes: periodDesde.mes,
+        desdeAnio: periodDesde.anio,
+        hastaMes: periodHasta.mes,
+        hastaAnio: periodHasta.anio,
+      };
+    }
+    return { period: 'all' };
+  }, [periodMode, periodMonth, periodDesde, periodHasta]);
+
   const fetchPage = useCallback(
     async (pageNum, { append = false } = {}) => {
       if (!atleta?._id) return;
@@ -84,7 +143,7 @@ export default function PaymentHistoryModal({
         const h = await getHeaders();
         const r = await clubApi.get(`/financial/payments/atleta/${atleta._id}`, {
           headers: h,
-          params: { page: pageNum, limit: HISTORY_PAGE_SIZE },
+          params: { page: pageNum, limit: HISTORY_PAGE_SIZE, ...periodParams },
         });
         const rows = r.data.payments || [];
         setPayments((prev) => (append ? [...prev, ...rows] : rows));
@@ -101,7 +160,7 @@ export default function PaymentHistoryModal({
         else setLoading(false);
       }
     },
-    [atleta?._id, getHeaders],
+    [atleta?._id, getHeaders, periodParams],
   );
 
   useEffect(() => {
@@ -110,13 +169,141 @@ export default function PaymentHistoryModal({
   }, [visible, atleta?._id, refreshKey, fetchPage]);
 
   useEffect(() => {
-    if (!visible) closeAlert();
+    if (!visible) {
+      closeAlert();
+      setPeriodFilterOpen(false);
+      setPeriodFieldPicker(null);
+      setPeriodMode('all');
+      setPeriodMonth(currentPeriod());
+      setPeriodDesde(shiftMonth(currentPeriod().mes, currentPeriod().anio, -2));
+      setPeriodHasta(currentPeriod());
+    }
   }, [visible, closeAlert]);
 
   const loadMore = () => {
     if (loading || loadingMore || !hasMore) return;
     fetchPage(page + 1, { append: true });
   };
+
+  const openPeriodFilter = () => {
+    setDraftPeriodMode(periodMode);
+    setDraftMonth(periodMonth);
+    setDraftDesde(periodDesde);
+    setDraftHasta(periodHasta);
+    setPeriodFieldPicker(null);
+    setPeriodFilterOpen(true);
+  };
+
+  const closePeriodFilter = () => {
+    setPeriodFieldPicker(null);
+    setPeriodFilterOpen(false);
+  };
+
+  const applyPeriodFilter = () => {
+    let desde = draftDesde;
+    let hasta = draftHasta;
+    if (periodIndex(desde.mes, desde.anio) > periodIndex(hasta.mes, hasta.anio)) {
+      desde = draftHasta;
+      hasta = draftDesde;
+    }
+    setPeriodMode(draftPeriodMode);
+    setPeriodMonth(draftMonth);
+    setPeriodDesde(desde);
+    setPeriodHasta(hasta);
+    setPeriodFieldPicker(null);
+    setPeriodFilterOpen(false);
+  };
+
+  const yearOptions = useMemo(() => {
+    const nowY = new Date().getFullYear();
+    const years = new Set();
+    for (let y = nowY - 6; y <= nowY + 2; y += 1) years.add(y);
+    for (const p of payments || []) {
+      const y = Number(p?.anio);
+      if (Number.isFinite(y) && y > 2000 && y < 2100) years.add(y);
+    }
+    years.add(draftMonth.anio);
+    years.add(draftDesde.anio);
+    years.add(draftHasta.anio);
+    return [...years].sort((a, b) => b - a);
+  }, [payments, draftMonth.anio, draftDesde.anio, draftHasta.anio]);
+
+  const getDraftPeriodValue = (key) => {
+    if (key === 'desde') return draftDesde;
+    if (key === 'hasta') return draftHasta;
+    return draftMonth;
+  };
+
+  const setDraftPeriodValue = (key, next) => {
+    if (key === 'desde') setDraftDesde(next);
+    else if (key === 'hasta') setDraftHasta(next);
+    else setDraftMonth(next);
+  };
+
+  const pickPeriodField = (key, field, raw) => {
+    const current = getDraftPeriodValue(key);
+    const next =
+      field === 'mes'
+        ? { ...current, mes: Number(raw) }
+        : { ...current, anio: Number(raw) };
+    setDraftPeriodValue(key, next);
+    setPeriodFieldPicker(null);
+  };
+
+  const periodChipLabel = useMemo(() => {
+    if (periodMode === 'all') return 'Todas las cuotas';
+    if (periodMode === 'month') {
+      return `${MN[periodMonth.mes - 1]} ${periodMonth.anio}`;
+    }
+    const a = `${MESES_CORTO[periodDesde.mes - 1]} ${periodDesde.anio}`;
+    const b = `${MESES_CORTO[periodHasta.mes - 1]} ${periodHasta.anio}`;
+    return `${a} – ${b}`;
+  }, [periodMode, periodMonth, periodDesde, periodHasta]);
+
+  const periodActive = periodMode !== 'all';
+
+  const emptyPeriodLabel = useMemo(() => {
+    if (periodMode === 'all') return 'Sin movimientos registrados.';
+    if (periodMode === 'month') {
+      return `No hay cuotas en ${MN[periodMonth.mes - 1]} ${periodMonth.anio}.`;
+    }
+    return `No hay cuotas entre ${MESES_CORTO[periodDesde.mes - 1]} ${periodDesde.anio} y ${MESES_CORTO[periodHasta.mes - 1]} ${periodHasta.anio}.`;
+  }, [periodMode, periodMonth, periodDesde, periodHasta]);
+
+  const monthYearFields = (label, key, value) => (
+    <View style={styles.monthBlock}>
+      {label ? <Text style={[styles.monthLabel, { color: theme.textMuted }]}>{label}</Text> : null}
+      <View style={styles.monthYearRow}>
+        <TouchableOpacity
+          style={[
+            styles.monthYearField,
+            { borderColor: theme.border, backgroundColor: theme.background },
+          ]}
+          onPress={() => setPeriodFieldPicker({ key, field: 'mes' })}
+          accessibilityRole="button"
+          accessibilityLabel={`Elegir mes${label ? ` (${label})` : ''}`}
+        >
+          <Text style={[styles.monthYearFieldTxt, { color: theme.text }]} numberOfLines={1}>
+            {MN[value.mes - 1]}
+          </Text>
+          <Ionicons name="chevron-down" size={16} color={theme.textMuted} />
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[
+            styles.monthYearField,
+            styles.yearField,
+            { borderColor: theme.border, backgroundColor: theme.background },
+          ]}
+          onPress={() => setPeriodFieldPicker({ key, field: 'anio' })}
+          accessibilityRole="button"
+          accessibilityLabel={`Elegir año${label ? ` (${label})` : ''}`}
+        >
+          <Text style={[styles.monthYearFieldTxt, { color: theme.text }]}>{value.anio}</Text>
+          <Ionicons name="chevron-down" size={16} color={theme.textMuted} />
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
 
   const downloadRecibo = async (payment) => {
     if (!payment?._id || downloadingId || bulkReciboBusy) return;
@@ -362,36 +549,40 @@ export default function PaymentHistoryModal({
     >
       <View style={styles.overlay}>
         <View style={[styles.sheet, { backgroundColor: theme.surface }]}>
-          <Text style={[styles.title, { color: theme.text }]}>Historial de pagos</Text>
           <View style={styles.headerActions}>
-            {onPastCuotas ? (
-              <TouchableOpacity
-                onPress={onPastCuotas}
-                style={[styles.advanceBtn, { borderColor: primaryColor }]}
-                accessibilityRole="button"
-                accessibilityLabel="Cuotas anteriores"
-              >
-                <Ionicons name="archive-outline" size={18} color={primaryColor} />
-                <Text style={[styles.advanceBtnTxt, { color: primaryColor }]}>Anteriores</Text>
-              </TouchableOpacity>
-            ) : null}
-            {onAdvance ? (
-              <TouchableOpacity
-                onPress={onAdvance}
-                style={[styles.advanceBtn, { borderColor: primaryColor }]}
-                accessibilityRole="button"
-                accessibilityLabel="Adelantar cuotas"
-              >
-                <Ionicons name="calendar-outline" size={18} color={primaryColor} />
-                <Text style={[styles.advanceBtnTxt, { color: primaryColor }]}>Adelantar</Text>
-              </TouchableOpacity>
-            ) : null}
-            <View style={{ flex: 1 }} />
+            <Text style={[styles.title, { color: theme.text, flex: 1 }]}>Historial de pagos</Text>
             <TouchableOpacity onPress={onClose} hitSlop={8} accessibilityLabel="Cerrar">
               <Ionicons name="close" size={28} color={theme.icon} />
             </TouchableOpacity>
           </View>
           {nombre ? <Text style={[styles.sub, { color: theme.textMuted }]}>{nombre}</Text> : null}
+
+          <View style={styles.periodFilterBar}>
+            <TouchableOpacity
+              style={[
+                styles.filterChip,
+                {
+                  borderColor: periodActive ? primaryColor : theme.border,
+                  backgroundColor: periodActive ? `${primaryColor}14` : theme.background,
+                },
+              ]}
+              onPress={openPeriodFilter}
+              accessibilityRole="button"
+              accessibilityLabel="Filtrar por período"
+            >
+              <Ionicons
+                name="funnel-outline"
+                size={15}
+                color={periodActive ? primaryColor : theme.text}
+              />
+              <Text
+                style={[styles.filterChipTxt, { color: periodActive ? primaryColor : theme.text }]}
+                numberOfLines={1}
+              >
+                {periodChipLabel}
+              </Text>
+            </TouchableOpacity>
+          </View>
 
           {(payablePayments.length > 1 && onSelectPayments) || paidPayments.length > 1 ? (
             <View style={styles.bulkActions}>
@@ -403,7 +594,7 @@ export default function PaymentHistoryModal({
                   accessibilityLabel="Pagar varias cuotas"
                 >
                   <Ionicons name="cash-outline" size={16} color="#10b981" />
-                  <Text style={[styles.bulkBtnTxt, { color: '#10b981' }]}>
+                  <Text style={[styles.bulkBtnTxt, { color: '#10b981' }]} numberOfLines={1}>
                     Pagar varias ({payablePayments.length})
                   </Text>
                 </TouchableOpacity>
@@ -418,14 +609,16 @@ export default function PaymentHistoryModal({
                   onPress={() => setSelectReciboOpen(true)}
                   disabled={bulkReciboBusy}
                   accessibilityRole="button"
-                  accessibilityLabel="Comprobante de varias cuotas"
+                  accessibilityLabel="Comprobantes de varias cuotas"
                 >
                   {bulkReciboBusy ? (
                     <ClubSpinLoader size={22} />
                   ) : (
                     <>
                       <Ionicons name="document-text-outline" size={16} color={theme.text} />
-                      <Text style={[styles.bulkBtnTxt, { color: theme.text }]}>Comprobante conjunto</Text>
+                      <Text style={[styles.bulkBtnTxt, { color: theme.text }]} numberOfLines={1}>
+                        Comprobantes
+                      </Text>
                     </>
                   )}
                 </TouchableOpacity>
@@ -468,7 +661,7 @@ export default function PaymentHistoryModal({
                 onEndReached={loadMore}
                 onEndReachedThreshold={0.35}
                 ListEmptyComponent={
-                  <Text style={[styles.empty, { color: theme.textMuted }]}>Sin movimientos registrados.</Text>
+                  <Text style={[styles.empty, { color: theme.textMuted }]}>{emptyPeriodLabel}</Text>
                 }
                 ListFooterComponent={
                   loadingMore ? <ClubSpinLoader size={40} style={{ marginVertical: 16 }} /> : null
@@ -480,7 +673,7 @@ export default function PaymentHistoryModal({
         <SelectPaymentsModal
           visible={selectReciboOpen}
           onClose={() => setSelectReciboOpen(false)}
-          title="Comprobante conjunto"
+          title="Comprobantes"
           subtitle="Elegí las cuotas pagadas para un solo PDF"
           payments={paidPayments}
           allowedEstados={['pagado']}
@@ -491,6 +684,142 @@ export default function PaymentHistoryModal({
           primaryColor={primaryColor}
           onConfirm={confirmBulkRecibo}
         />
+
+        <Modal
+          visible={periodFilterOpen}
+          transparent
+          animationType="fade"
+          presentationStyle={Platform.OS === 'ios' ? 'overFullScreen' : undefined}
+          onRequestClose={() => {
+            if (periodFieldPicker) setPeriodFieldPicker(null);
+            else closePeriodFilter();
+          }}
+        >
+          <View style={styles.menuOverlay}>
+            <Pressable
+              style={styles.menuBackdrop}
+              onPress={() => {
+                if (periodFieldPicker) setPeriodFieldPicker(null);
+                else closePeriodFilter();
+              }}
+            />
+            <View style={[styles.menuSheet, { backgroundColor: theme.surface }]}>
+              {periodFieldPicker ? (
+                <>
+                  <TouchableOpacity
+                    style={styles.fieldPickerBack}
+                    onPress={() => setPeriodFieldPicker(null)}
+                    hitSlop={8}
+                  >
+                    <Ionicons name="chevron-back" size={20} color={theme.text} />
+                    <Text style={[styles.menuTitle, { color: theme.text, marginBottom: 0 }]}>
+                      {periodFieldPicker.field === 'mes' ? 'Elegir mes' : 'Elegir año'}
+                    </Text>
+                  </TouchableOpacity>
+                  <ScrollView style={styles.fieldPickerList} bounces={false}>
+                    {(periodFieldPicker.field === 'mes'
+                      ? MN.map((label, idx) => ({ value: idx + 1, label }))
+                      : yearOptions.map((y) => ({ value: y, label: String(y) }))
+                    ).map((opt) => {
+                      const current = getDraftPeriodValue(periodFieldPicker.key);
+                      const active =
+                        periodFieldPicker.field === 'mes'
+                          ? Number(current.mes) === Number(opt.value)
+                          : Number(current.anio) === Number(opt.value);
+                      return (
+                        <TouchableOpacity
+                          key={String(opt.value)}
+                          style={[
+                            styles.menuItem,
+                            active && { backgroundColor: `${primaryColor}14` },
+                          ]}
+                          onPress={() =>
+                            pickPeriodField(
+                              periodFieldPicker.key,
+                              periodFieldPicker.field,
+                              opt.value,
+                            )
+                          }
+                        >
+                          <Ionicons
+                            name={active ? 'checkmark-circle' : 'ellipse-outline'}
+                            size={20}
+                            color={active ? primaryColor : theme.textMuted}
+                          />
+                          <Text
+                            style={[
+                              styles.menuItemText,
+                              { color: active ? primaryColor : theme.text },
+                            ]}
+                          >
+                            {opt.label}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+                </>
+              ) : (
+                <>
+                  <Text style={[styles.menuTitle, { color: theme.text }]}>Filtrar por período</Text>
+                  {PERIOD_MODES.map((opt) => {
+                    const active = draftPeriodMode === opt.value;
+                    return (
+                      <TouchableOpacity
+                        key={opt.value}
+                        style={[
+                          styles.menuItem,
+                          active && { backgroundColor: `${primaryColor}14` },
+                        ]}
+                        onPress={() => setDraftPeriodMode(opt.value)}
+                      >
+                        <Ionicons
+                          name={active ? 'checkmark-circle' : 'ellipse-outline'}
+                          size={20}
+                          color={active ? primaryColor : theme.textMuted}
+                        />
+                        <Text
+                          style={[
+                            styles.menuItemText,
+                            { color: active ? primaryColor : theme.text },
+                          ]}
+                        >
+                          {opt.label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+
+                  {draftPeriodMode === 'month' ? (
+                    <View style={styles.periodPickers}>
+                      {monthYearFields(null, 'month', draftMonth)}
+                    </View>
+                  ) : null}
+
+                  {draftPeriodMode === 'range' ? (
+                    <View style={styles.periodPickers}>
+                      {monthYearFields('Desde', 'desde', draftDesde)}
+                      {monthYearFields('Hasta', 'hasta', draftHasta)}
+                    </View>
+                  ) : null}
+
+                  <TouchableOpacity
+                    style={[styles.applyBtn, { backgroundColor: primaryColor }]}
+                    onPress={applyPeriodFilter}
+                  >
+                    <Text style={styles.applyBtnTxt}>Aplicar</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.menuCancel, { borderTopColor: theme.border }]}
+                    onPress={closePeriodFilter}
+                  >
+                    <Text style={{ color: theme.textMuted, fontWeight: '600' }}>Cancelar</Text>
+                  </TouchableOpacity>
+                </>
+              )}
+            </View>
+          </View>
+        </Modal>
 
         <CustomAlert
           embedded
@@ -526,34 +855,108 @@ const styles = StyleSheet.create({
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    flexWrap: 'wrap',
     gap: 10,
-    marginTop: 10,
     marginBottom: 4,
   },
-  advanceBtn: {
+  title: { fontSize: 18, fontWeight: '800' },
+  sub: { fontSize: 14, marginTop: 4, marginBottom: 4 },
+  periodFilterBar: {
+    marginBottom: 10,
+  },
+  filterChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
+    borderWidth: 1,
+    maxWidth: '100%',
+  },
+  filterChipTxt: {
+    fontSize: 13,
+    fontWeight: '600',
+    marginLeft: 6,
+    flexShrink: 1,
+  },
+  menuOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+    justifyContent: 'flex-end',
+  },
+  menuBackdrop: { flex: 1 },
+  menuSheet: {
+    borderTopLeftRadius: 12,
+    borderTopRightRadius: 12,
+    paddingTop: 16,
+    paddingBottom: Platform.OS === 'ios' ? 28 : 16,
+    paddingHorizontal: 16,
+  },
+  menuTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    marginBottom: 8,
+    paddingHorizontal: 4,
+  },
+  menuItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    paddingVertical: 14,
+    paddingHorizontal: 4,
+    borderRadius: 8,
+  },
+  menuItemText: { fontSize: 16, fontWeight: '600' },
+  periodPickers: { marginTop: 8, gap: 12, paddingHorizontal: 4 },
+  monthBlock: { gap: 6 },
+  monthLabel: { fontSize: 12, fontWeight: '600' },
+  monthYearRow: { flexDirection: 'row', gap: 8 },
+  monthYearField: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 6,
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingVertical: 12,
+    paddingHorizontal: 12,
+  },
+  yearField: { flex: 0.55 },
+  monthYearFieldTxt: { fontSize: 15, fontWeight: '700', flexShrink: 1 },
+  fieldPickerBack: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    borderWidth: 1.5,
-    borderRadius: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    marginBottom: 8,
   },
-  advanceBtnTxt: { fontSize: 12, fontWeight: '800' },
-  title: { fontSize: 18, fontWeight: '800' },
-  sub: { fontSize: 14, marginTop: 4, marginBottom: 8 },
+  fieldPickerList: { maxHeight: 360 },
+  applyBtn: {
+    marginTop: 16,
+    borderRadius: 8,
+    paddingVertical: 14,
+    alignItems: 'center',
+  },
+  applyBtnTxt: { color: '#fff', fontWeight: '800', fontSize: 15 },
+  menuCancel: {
+    alignItems: 'center',
+    paddingVertical: 14,
+    marginTop: 4,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
   bulkActions: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
+    alignItems: 'center',
     gap: 8,
     marginBottom: 12,
   },
   bulkBtn: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 6,
-    paddingHorizontal: 12,
+    paddingHorizontal: 10,
     paddingVertical: 8,
     borderRadius: 8,
     borderWidth: 1,

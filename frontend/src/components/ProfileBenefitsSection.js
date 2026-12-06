@@ -35,7 +35,13 @@ function aspectRatioFrom(value) {
  * Botón Beneficios en perfil → modal con imagen, nombre y descuentos libres del sponsor.
  * Visible aunque Créditos esté activo (los canjes con créditos van en Créditos).
  */
-export default function ProfileBenefitsSection({ clubData, theme, colorMarca }) {
+export default function ProfileBenefitsSection({
+  clubData,
+  theme,
+  colorMarca,
+  embedded = false,
+  isLast = false,
+}) {
   const cacheKey = clubData?.urlIdentifier ? `profile-benefits:${clubData.urlIdentifier}` : '';
   const [payload, setPayload] = useState(null);
   const [open, setOpen] = useState(false);
@@ -66,6 +72,7 @@ export default function ProfileBenefitsSection({ clubData, theme, colorMarca }) 
   });
 
   if (loading && !payload) {
+    if (embedded) return null;
     return (
       <View style={[profileCardStyles.card, styles.loadingCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
         <ButtonDotsLoader color={cc} />
@@ -92,18 +99,26 @@ export default function ProfileBenefitsSection({ clubData, theme, colorMarca }) 
       ? `1 sponsor · tocá para ver`
       : `${withContent.length} sponsors · tocá para ver`;
 
+  const row = (
+    <ProfileLinkRow
+      icon="gift-outline"
+      title="Beneficios"
+      subtitle={subtitle}
+      onPress={() => setOpen(true)}
+      theme={theme}
+      isLast={embedded ? isLast : true}
+    />
+  );
+
   return (
     <>
-      <View style={[profileCardStyles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-        <ProfileLinkRow
-          icon="gift-outline"
-          title="Beneficios"
-          subtitle={subtitle}
-          onPress={() => setOpen(true)}
-          theme={theme}
-          isLast
-        />
-      </View>
+      {embedded ? (
+        row
+      ) : (
+        <View style={[profileCardStyles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+          {row}
+        </View>
+      )}
 
       <Modal visible={open} transparent animationType="slide" onRequestClose={() => setOpen(false)}>
         <Pressable style={styles.overlay} onPress={() => setOpen(false)}>

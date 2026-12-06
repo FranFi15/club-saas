@@ -10,8 +10,6 @@ import { clubApi } from '../../utils/api';
 import { MIN_AGE_SELF_PAY } from '../../utils/ageHelper';
 import { isoCalendarDateToDisplay } from '../../utils/dateDisplay';
 import CoachScreenHeader from '../../components/CoachScreenHeader';
-import ProfileEditDataButton from '../../components/ProfileEditDataButton';
-import ProfileClubEntryButton from '../../components/ProfileClubEntryButton';
 import ProfileLogoutButton from '../../components/ProfileLogoutButton';
 import ProfileSwitchRoleButton from '../../components/ProfileSwitchRoleButton';
 import ProfileNotificationToggle from '../../components/ProfileNotificationToggle';
@@ -19,6 +17,7 @@ import ProfileHeaderAvatar from '../../components/ProfileHeaderAvatar';
 import ProfileHeaderCredits from '../../components/ProfileHeaderCredits';
 import ProfileInfoRow, { profileCardStyles } from '../../components/ProfileInfoRow';
 import ProfileLinkRow from '../../components/ProfileLinkRow';
+import ProfileActionCard from '../../components/ProfileActionCard';
 import ProfileBenefitsSection from '../../components/ProfileBenefitsSection';
 import ProfileLoyaltySection from '../../components/ProfileLoyaltySection';
 import TrialDecisionCard from '../../components/TrialDecisionCard';
@@ -183,11 +182,10 @@ export default function AthleteProfileScreen({ navigation }) {
           )}
         </View>
 
-        <ProfileBenefitsSection clubData={clubData} theme={theme} colorMarca={colorMarca} />
-        <ProfileLoyaltySection clubData={clubData} theme={theme} colorMarca={colorMarca} />
-
-        {cuotasEnApp ? (
-          <View style={[profileCardStyles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+        <ProfileActionCard theme={theme}>
+          <ProfileBenefitsSection clubData={clubData} theme={theme} colorMarca={colorMarca} embedded />
+          <ProfileLoyaltySection clubData={clubData} theme={theme} colorMarca={colorMarca} embedded />
+          {cuotasEnApp ? (
             <ProfileLinkRow
               icon="wallet-outline"
               title="Cuotas"
@@ -196,39 +194,30 @@ export default function AthleteProfileScreen({ navigation }) {
               theme={theme}
               badge={tabBadgeText(tab('cuotas'))}
             />
-            <ProfileLinkRow
-              icon="tennisball-outline"
-              title="Alquiler"
-              subtitle="Reservá espacios y pagá con Mercado Pago"
-              onPress={() => navigation.navigate('MemberAlquiler')}
-              theme={theme}
-              isLast
-            />
-          </View>
-        ) : (
-          <View style={[profileCardStyles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-            <ProfileLinkRow
-              icon="tennisball-outline"
-              title="Alquiler"
-              subtitle="Reservá espacios y pagá con Mercado Pago"
-              onPress={() => navigation.navigate('MemberAlquiler')}
-              theme={theme}
-              isLast
-            />
-          </View>
-        )}
-
-        <ProfileClubEntryButton
-          theme={theme}
-          colorMarca={colorMarca}
-          onPress={() => navigation.navigate('ClubEntryQr')}
-        />
-
-        <ProfileEditDataButton theme={theme} onPress={() => navigation.navigate('EditProfile')} />
-
-        <ProfileNotificationToggle />
-
-        <ProfileSwitchRoleButton theme={theme} colorMarca={colorMarca} />
+          ) : null}
+          <ProfileLinkRow
+            icon="tennisball-outline"
+            title="Alquiler"
+            subtitle="Reservá espacios y pagá con Mercado Pago"
+            onPress={() => navigation.navigate('MemberAlquiler')}
+            theme={theme}
+          />
+          <ProfileLinkRow
+            icon="qr-code-outline"
+            title="Mi QR de ingreso"
+            onPress={() => navigation.navigate('ClubEntryQr')}
+            theme={theme}
+          />
+          <ProfileNotificationToggle embedded />
+          <ProfileSwitchRoleButton theme={theme} colorMarca={colorMarca} embedded />
+          <ProfileLinkRow
+            icon="create-outline"
+            title="Editar datos"
+            onPress={() => navigation.navigate('EditProfile')}
+            theme={theme}
+            isLast
+          />
+        </ProfileActionCard>
 
         <ProfileLogoutButton onPress={logout} />
       </ScrollView>

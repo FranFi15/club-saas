@@ -14,14 +14,14 @@ import CustomAlert from '../../components/CustomAlert';
 import CoachScreenHeader from '../../components/CoachScreenHeader';
 import { useAdminDesktopLayout } from '../../hooks/useAdminDesktopLayout';
 import Foldable, { FoldableChevron } from '../../components/Foldable';
-import ProfileEditDataButton from '../../components/ProfileEditDataButton';
-import ProfileClubEntryButton from '../../components/ProfileClubEntryButton';
 import ProfileLogoutButton from '../../components/ProfileLogoutButton';
 import ProfileSwitchRoleButton from '../../components/ProfileSwitchRoleButton';
 import ProfileNotificationToggle from '../../components/ProfileNotificationToggle';
 import ProfileHeaderAvatar from '../../components/ProfileHeaderAvatar';
 import ProfileHeaderCredits from '../../components/ProfileHeaderCredits';
 import ProfileInfoRow, { profileCardStyles } from '../../components/ProfileInfoRow';
+import ProfileLinkRow from '../../components/ProfileLinkRow';
+import ProfileActionCard from '../../components/ProfileActionCard';
 import ProfileBenefitsSection from '../../components/ProfileBenefitsSection';
 import ProfileLoyaltySection from '../../components/ProfileLoyaltySection';
 import ProfileCuotasLink from '../../components/ProfileCuotasLink';
@@ -412,23 +412,28 @@ export default function AdminProfileScreen({ navigation }) {
               </TouchableOpacity>
             ) : null}
 
-            <ProfileBenefitsSection clubData={clubData} theme={theme} colorMarca={colorMarca} />
-            <ProfileLoyaltySection clubData={clubData} theme={theme} colorMarca={colorMarca} />
-            <ProfileCuotasLink navigation={navigation} theme={theme} />
+            <ProfileActionCard theme={theme}>
+              <ProfileBenefitsSection clubData={clubData} theme={theme} colorMarca={colorMarca} embedded />
+              <ProfileLoyaltySection clubData={clubData} theme={theme} colorMarca={colorMarca} embedded />
+              <ProfileCuotasLink navigation={navigation} theme={theme} embedded />
+              <ProfileLinkRow
+                icon="qr-code-outline"
+                title="Mi QR de ingreso"
+                onPress={() => navigation.navigate('ClubEntryQr')}
+                theme={theme}
+              />
+              <ProfileNotificationToggle embedded />
+              <ProfileSwitchRoleButton theme={theme} colorMarca={colorMarca} embedded />
+              <ProfileLinkRow
+                icon="create-outline"
+                title="Editar datos"
+                onPress={() => navigation.navigate('EditProfile')}
+                theme={theme}
+                isLast
+              />
+            </ProfileActionCard>
 
-            <ProfileClubEntryButton
-              theme={theme}
-              colorMarca={colorMarca}
-              onPress={() => navigation.navigate('ClubEntryQr')}
-            />
-
-            <ProfileEditDataButton theme={theme} onPress={() => navigation.navigate('EditProfile')} />
-
-            <ProfileNotificationToggle />
-
-            <ProfileSwitchRoleButton theme={theme} colorMarca={colorMarca} />
-
-        <ProfileLogoutButton onPress={handleLogout} />
+            <ProfileLogoutButton onPress={handleLogout} />
           </>
         )}
       </ScrollView>
