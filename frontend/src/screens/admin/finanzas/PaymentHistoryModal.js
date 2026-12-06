@@ -362,35 +362,34 @@ export default function PaymentHistoryModal({
     >
       <View style={styles.overlay}>
         <View style={[styles.sheet, { backgroundColor: theme.surface }]}>
-          <View style={styles.header}>
-            <Text style={[styles.title, { color: theme.text }]}>Historial de pagos</Text>
-            <View style={styles.headerActions}>
-              {onPastCuotas ? (
-                <TouchableOpacity
-                  onPress={onPastCuotas}
-                  style={[styles.advanceBtn, { borderColor: primaryColor }]}
-                  accessibilityRole="button"
-                  accessibilityLabel="Cuotas anteriores"
-                >
-                  <Ionicons name="archive-outline" size={18} color={primaryColor} />
-                  <Text style={[styles.advanceBtnTxt, { color: primaryColor }]}>Anteriores</Text>
-                </TouchableOpacity>
-              ) : null}
-              {onAdvance ? (
-                <TouchableOpacity
-                  onPress={onAdvance}
-                  style={[styles.advanceBtn, { borderColor: primaryColor }]}
-                  accessibilityRole="button"
-                  accessibilityLabel="Adelantar cuotas"
-                >
-                  <Ionicons name="calendar-outline" size={18} color={primaryColor} />
-                  <Text style={[styles.advanceBtnTxt, { color: primaryColor }]}>Adelantar</Text>
-                </TouchableOpacity>
-              ) : null}
-              <TouchableOpacity onPress={onClose}>
-                <Ionicons name="close" size={28} color={theme.icon} />
+          <Text style={[styles.title, { color: theme.text }]}>Historial de pagos</Text>
+          <View style={styles.headerActions}>
+            {onPastCuotas ? (
+              <TouchableOpacity
+                onPress={onPastCuotas}
+                style={[styles.advanceBtn, { borderColor: primaryColor }]}
+                accessibilityRole="button"
+                accessibilityLabel="Cuotas anteriores"
+              >
+                <Ionicons name="archive-outline" size={18} color={primaryColor} />
+                <Text style={[styles.advanceBtnTxt, { color: primaryColor }]}>Anteriores</Text>
               </TouchableOpacity>
-            </View>
+            ) : null}
+            {onAdvance ? (
+              <TouchableOpacity
+                onPress={onAdvance}
+                style={[styles.advanceBtn, { borderColor: primaryColor }]}
+                accessibilityRole="button"
+                accessibilityLabel="Adelantar cuotas"
+              >
+                <Ionicons name="calendar-outline" size={18} color={primaryColor} />
+                <Text style={[styles.advanceBtnTxt, { color: primaryColor }]}>Adelantar</Text>
+              </TouchableOpacity>
+            ) : null}
+            <View style={{ flex: 1 }} />
+            <TouchableOpacity onPress={onClose} hitSlop={8} accessibilityLabel="Cerrar">
+              <Ionicons name="close" size={28} color={theme.icon} />
+            </TouchableOpacity>
           </View>
           {nombre ? <Text style={[styles.sub, { color: theme.textMuted }]}>{nombre}</Text> : null}
 
@@ -524,8 +523,14 @@ const styles = StyleSheet.create({
     padding: 20,
     paddingBottom: 16,
   },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
-  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 10,
+    marginTop: 10,
+    marginBottom: 4,
+  },
   advanceBtn: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -536,8 +541,8 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
   },
   advanceBtnTxt: { fontSize: 12, fontWeight: '800' },
-  title: { fontSize: 18, fontWeight: '800', flex: 1 },
-  sub: { fontSize: 14, marginBottom: 8 },
+  title: { fontSize: 18, fontWeight: '800' },
+  sub: { fontSize: 14, marginTop: 4, marginBottom: 8 },
   bulkActions: {
     flexDirection: 'row',
     flexWrap: 'wrap',
