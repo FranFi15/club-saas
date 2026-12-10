@@ -16,6 +16,8 @@ const MESES = [
   'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre',
 ];
 
+const DEFAULT_ALLOWED_ESTADOS = ['pendiente', 'vencido'];
+
 const EST_COLOR = {
   pendiente: '#f59e0b',
   pagado: '#10b981',
@@ -42,33 +44,38 @@ export default function SelectPaymentsModal({
   primaryColor,
   onConfirm,
   onDismiss,
-  allowedEstados = ['pendiente', 'vencido'],
+  allowedEstados = DEFAULT_ALLOWED_ESTADOS,
   confirmLabel = 'Continuar',
   emptyText = 'No hay cuotas pendientes o vencidas.',
   summaryLabel = 'a cobrar',
   initiallyAllSelected = true,
 }) {
   const [selected, setSelected] = useState({});
+  const estados = allowedEstados?.length != null ? allowedEstados : DEFAULT_ALLOWED_ESTADOS;
+  const allowedKey = (estados || []).join('|');
+  const paymentsKey = (payments || []).map((p) => String(p._id)).join('|');
 
   useEffect(() => {
     if (!visible) return;
     const map = {};
     if (initiallyAllSelected) {
       payments.forEach((p) => {
-        if (!allowedEstados.length || allowedEstados.includes(p.estado)) {
+        if (!estados.length || estados.includes(p.estado)) {
           map[String(p._id)] = true;
         }
       });
     }
     setSelected(map);
-  }, [visible, payments, allowedEstados, initiallyAllSelected]);
+    // Only reset when opening or when the set of cuotas changes — not on every parent re-render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visible, paymentsKey, allowedKey, initiallyAllSelected]);
 
   const filtered = useMemo(
     () =>
       payments.filter((p) =>
-        allowedEstados.length ? allowedEstados.includes(p.estado) : true,
+        estados.length ? estados.includes(p.estado) : true,
       ),
-    [payments, allowedEstados],
+    [payments, estados],
   );
 
   const selectedList = useMemo(
