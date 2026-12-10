@@ -538,6 +538,8 @@ const getAllPayments = asyncHandler(async (req, res) => {
         filter.$and = [...(filter.$and || []), becaExclude];
     }
 
+    const isPagadoView = estado === 'pagado';
+
     const athletePagePipeline = [
         { $match: filter },
         {
@@ -554,9 +556,12 @@ const getAllPayments = asyncHandler(async (req, res) => {
                 _id: '$atleta',
                 nombre: { $first: '$atletaUser.nombre' },
                 apellido: { $first: '$atletaUser.apellido' },
+                latestPago: { $max: { $ifNull: ['$fechaPago', '$updatedAt'] } },
             },
         },
-        { $sort: { nombre: 1, apellido: 1, _id: 1 } },
+        isPagadoView
+            ? { $sort: { latestPago: -1, nombre: 1, apellido: 1, _id: 1 } }
+            : { $sort: { nombre: 1, apellido: 1, _id: 1 } },
     ];
 
     const collation = { locale: 'es', strength: 1 };
@@ -576,8 +581,21 @@ const getAllPayments = asyncHandler(async (req, res) => {
 
     const athleteIds = pageAgg.map((row) => row._id);
 
-    const payments = await Payment.find({ ...filter, atleta: { $in: athleteIds } })
-        .sort(isAllVencidos ? { anio: -1, mes: -1, createdAt: -1 } : { estado: 1, createdAt: -1 })
+    // Cards list athletes from the current month/filter, but show every cuota of that athlete
+    // (including vencidas de meses anteriores).
+    const cardFilter = { atleta: { $in: athleteIds } };
+    if (becaExclude) {
+        cardFilter.$and = [becaExclude];
+    }
+
+    const payments = await Payment.find(cardFilter)
+        .sort(
+            isPagadoView
+                ? { fechaPago: -1, updatedAt: -1, anio: -1, mes: -1 }
+                : isAllVencidos
+                  ? { anio: -1, mes: -1, createdAt: -1 }
+                  : { estado: 1, createdAt: -1 },
+        )
         .populate('atleta', 'nombre apellido email tutorPrincipal rol fotoPerfil')
         .populate('plan', 'nombre monto diaVencimiento porcentajeRecargo esBeca')
         .populate('cuotaSocial', 'nombre monto diaVencimiento porcentajeRecargo')
@@ -592,18 +610,40 @@ const getAllPayments = asyncHandler(async (req, res) => {
         byAtleta.get(key).push(p);
     }
 
+    const sortPaidNewest = (list) =>
+        [...(list || [])].sort((a, b) => {
+            const ta = new Date(a?.fechaPago || a?.updatedAt || 0).getTime();
+            const tb = new Date(b?.fechaPago || b?.updatedAt || 0).getTime();
+            if (tb !== ta) return tb - ta;
+            const ya = Number(b?.anio) - Number(a?.anio);
+            if (ya !== 0) return ya;
+            return Number(b?.mes) - Number(a?.mes);
+        });
+
     const athletes = athleteIds.map((aid) => {
-        const sorted = sortPaymentsByPriority(byAtleta.get(String(aid)) || []);
+        const raw = byAtleta.get(String(aid)) || [];
+        const sorted = isPagadoView ? sortPaidNewest(raw) : sortPaymentsByPriority(raw);
         const primary = sorted[0] || null;
         const payTarget =
             sorted.find((x) => x.estado === 'pendiente' || x.estado === 'vencido') || primary;
         return {
-            atleta: primary?.atleta || null,
+            atleta: primary?.atleta || raw[0]?.atleta || null,
             payments: sorted,
             primary,
             payTarget,
         };
     });
+
+    if (isPagadoView) {
+        const maxPago = (row) =>
+            Math.max(
+                0,
+                ...(row.payments || [])
+                    .filter((p) => p.estado === 'pagado')
+                    .map((p) => new Date(p.fechaPago || p.updatedAt || 0).getTime()),
+            );
+        athletes.sort((a, b) => maxPago(b) - maxPago(a));
+    }
 
     res.json({
         athletes,
