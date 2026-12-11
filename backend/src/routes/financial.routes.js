@@ -68,7 +68,7 @@ import {
     unpaySponsorMonth,
     getMySponsorBenefits,
 } from '../controllers/sponsor.controller.js';
-import { getCaja } from '../controllers/caja.controller.js';
+import { getCaja, getCajaDia } from '../controllers/caja.controller.js';
 import { protect, authorize, authorizeAnyRole } from '../middlewares/auth.middleware.js';
 
 const router = express.Router();
@@ -157,6 +157,7 @@ router.post('/siblings/sync-discounts', protect, authorize('admin_club'), syncSi
 router.get('/stats/morosidad', protect, authorize('admin_club', 'dirigente', 'administrativo'), getMorosidad);
 
 // Caja del período (ingresos + egresos consolidados)
+router.get('/caja/dia', protect, authorize('admin_club', 'dirigente'), getCajaDia);
 router.get('/caja', protect, authorize('admin_club', 'dirigente'), getCaja);
 
 // Notificaciones / Recordatorios
