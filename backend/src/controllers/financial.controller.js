@@ -560,8 +560,8 @@ const getAllPayments = asyncHandler(async (req, res) => {
             },
         },
         isPagadoView
-            ? { $sort: { latestPago: -1, nombre: 1, apellido: 1, _id: 1 } }
-            : { $sort: { nombre: 1, apellido: 1, _id: 1 } },
+            ? { $sort: { latestPago: -1, apellido: 1, nombre: 1, _id: 1 } }
+            : { $sort: { apellido: 1, nombre: 1, _id: 1 } },
     ];
 
     const collation = { locale: 'es', strength: 1 };
@@ -643,6 +643,8 @@ const getAllPayments = asyncHandler(async (req, res) => {
                     .map((p) => new Date(p.fechaPago || p.updatedAt || 0).getTime()),
             );
         athletes.sort((a, b) => maxPago(b) - maxPago(a));
+    } else {
+        athletes.sort((a, b) => compareUserByName(a.atleta, b.atleta));
     }
 
     res.json({
