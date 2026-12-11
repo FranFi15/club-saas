@@ -231,7 +231,7 @@ export async function sendMessage(models, user, conversationId, bodyRaw, meta = 
     const populated = await ChatMessage.findById(msg._id).populate('sender', USER_SELECT).lean();
 
     const senderName =
-        user.rol === 'admin_club' || user.rol === 'administrativo'
+        user.rol === 'admin_club' || user.rol === 'administrativo' || user.rol === 'dirigente'
             ? 'Administración'
             : `${user.nombre || ''} ${user.apellido || ''}`.trim() || 'Mensaje nuevo';
 

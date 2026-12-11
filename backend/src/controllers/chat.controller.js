@@ -13,7 +13,7 @@ import {
 } from '../services/staffGroupChat.service.js';
 
 function assertAdminChatSettings(req) {
-    if (!['admin_club', 'administrativo'].includes(req.user?.rol)) {
+    if (!['admin_club', 'administrativo', 'dirigente'].includes(req.user?.rol)) {
         const err = new Error('Solo administración puede configurar el chat grupal del personal.');
         err.statusCode = 403;
         throw err;
