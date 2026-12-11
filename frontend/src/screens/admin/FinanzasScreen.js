@@ -1436,13 +1436,11 @@ export default function FinanzasScreen({ route }) {
         subtitle={
           showRevisionHeader
             ? 'Comprobantes pendientes'
-            : showPlanesHeader
+              : showPlanesHeader
               ? 'Cuota deportiva y cuota social'
-              : showCajaHeader
-                ? `${MN[mes - 1]} ${anio}`
-                : showVencidosHeader
-                  ? 'Todas las cuotas vencidas'
-                  : undefined
+              : showVencidosHeader
+                ? 'Todas las cuotas vencidas'
+                : undefined
         }
         onBack={
           showRevisionHeader || showPlanesHeader || showCajaHeader

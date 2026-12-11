@@ -14,6 +14,9 @@ import { clubApi } from '../../../utils/api';
 import { readScreenCache, useCachedFocusLoad } from '../../../hooks/useCachedFocusLoad';
 import DesignCard from '../../../components/DesignCard';
 import FormSheet from '../../../components/FormSheet';
+import CalendarDateField from '../../../components/CalendarDateField';
+import { isoCalendarDateToDisplay, displayDateToIsoCalendar } from '../../../utils/dateDisplay';
+import { todayYmd, calendarPartsToYmd } from '../../../utils/timeSlots';
 import { MN, fmtMoney, metodoPagoLabel, metodoPagoIcon } from './finanzasConstants';
 import { finanzasStyles as s } from './finanzasStyles';
 
@@ -84,6 +87,61 @@ function normalizeCaja(res) {
   };
 }
 
+const EMPTY_DIA = {
+  fecha: '',
+  movimientos: [],
+  ingresos: { total: 0, porOrigen: [], porMetodo: [] },
+  egresos: { total: 0, porOrigen: [] },
+  resultado: 0,
+  cantidad: 0,
+};
+
+const ORIGEN_META = {
+  cuota: { label: 'Cuota', icon: 'card-outline' },
+  sponsor: { label: 'Sponsor', icon: 'ribbon-outline' },
+  alquiler: { label: 'Alquiler', icon: 'calendar-outline' },
+  evento: { label: 'Evento', icon: 'ticket-outline' },
+  nomina: { label: 'Nómina', icon: 'wallet-outline' },
+  gasto: { label: 'Gasto', icon: 'receipt-outline' },
+};
+
+function normalizeCajaDia(res) {
+  return {
+    fecha: res?.fecha || '',
+    movimientos: Array.isArray(res?.movimientos) ? res.movimientos : [],
+    ingresos: {
+      total: res?.ingresos?.total ?? 0,
+      porOrigen: Array.isArray(res?.ingresos?.porOrigen) ? res.ingresos.porOrigen : [],
+      porMetodo: Array.isArray(res?.ingresos?.porMetodo) ? res.ingresos.porMetodo : [],
+    },
+    egresos: {
+      total: res?.egresos?.total ?? 0,
+      porOrigen: Array.isArray(res?.egresos?.porOrigen) ? res.egresos.porOrigen : [],
+    },
+    resultado: res?.resultado ?? 0,
+    cantidad: res?.cantidad ?? (Array.isArray(res?.movimientos) ? res.movimientos.length : 0),
+  };
+}
+
+function shiftYmd(ymd, delta) {
+  const [y, m, d] = String(ymd || '').split('-').map(Number);
+  const dt = new Date(y, (m || 1) - 1, (d || 1) + delta);
+  return calendarPartsToYmd(dt.getFullYear(), dt.getMonth(), dt.getDate());
+}
+
+function formatDayLabel(ymd) {
+  const [y, m, d] = String(ymd || '').split('-').map(Number);
+  if (!y || !m || !d) return '';
+  const dt = new Date(y, m - 1, d);
+  const label = dt.toLocaleDateString('es-AR', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  });
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
 function Row({ label, theme, primary, secondary, icon, colorMarca, last }) {
   return (
     <View
@@ -129,6 +187,15 @@ export default function CajaTab({
   const [cuotasView, setCuotasView] = useState('tipo'); // 'tipo' | 'categoria'
   const [mediosOpen, setMediosOpen] = useState(false);
   const [vendedoresOpen, setVendedoresOpen] = useState(false);
+  const [vista, setVista] = useState('mes'); // 'mes' | 'dia'
+  const [fechaDia, setFechaDia] = useState(() => todayYmd());
+  const [mediosDiaOpen, setMediosDiaOpen] = useState(false);
+
+  const diaCacheKey =
+    clubData?.urlIdentifier && fechaDia
+      ? `finanzas-caja-dia:${clubData.urlIdentifier}:${fechaDia}`
+      : '';
+  const [diaData, setDiaData] = useState(() => normalizeCajaDia(readScreenCache(diaCacheKey)));
 
   const fetchData = useCallback(async () => {
     const h = await getHeaders();
@@ -151,6 +218,42 @@ export default function CajaTab({
       ),
   });
 
+  const fetchDia = useCallback(async () => {
+    const h = await getHeaders();
+    const { data: res } = await clubApi.get('/financial/caja/dia', {
+      headers: h,
+      params: { fecha: fechaDia },
+    });
+    return normalizeCajaDia(res);
+  }, [getHeaders, fechaDia]);
+
+  const {
+    loading: loadingDia,
+    refreshing: refreshingDia,
+    onRefresh: onRefreshDia,
+  } = useCachedFocusLoad({
+    cacheKey: diaCacheKey,
+    enabled: vista === 'dia' && !!diaCacheKey,
+    fetchData: fetchDia,
+    onFetched: setDiaData,
+    onFetchError: (e) =>
+      showAlert?.(
+        'Caja del día',
+        e.response?.data?.message || e.message || 'No se pudieron cargar los movimientos del día.'
+      ),
+  });
+
+  const hoy = todayYmd();
+  const canGoNext = fechaDia < hoy;
+
+  const goPrevDay = () => setFechaDia((prev) => shiftYmd(prev, -1));
+  const goNextDay = () => {
+    setFechaDia((prev) => {
+      const next = shiftYmd(prev, 1);
+      return next > todayYmd() ? prev : next;
+    });
+  };
+
   const { ingresos, egresos, resultado } = data;
   const resultadoPositive = (resultado || 0) >= 0;
   const periodLabel = `${MN[(mes || 1) - 1]} ${anio}`;
@@ -159,35 +262,224 @@ export default function CajaTab({
   );
   const vendedores = ingresos.porVendedor || [];
 
-  if (loading && !readScreenCache(cacheKey)) {
+  if (vista === 'mes' && loading && !readScreenCache(cacheKey)) {
     return <ClubSpinLoader size={56} style={{ marginTop: 48 }} />;
   }
+
+  const diaMatches = diaData.fecha === fechaDia;
+  const diaView = diaMatches ? diaData : EMPTY_DIA;
+  const diaIngresos = diaView.ingresos || EMPTY_DIA.ingresos;
+  const diaEgresos = diaView.egresos || EMPTY_DIA.egresos;
+  const diaResultado = diaView.resultado ?? 0;
+  const diaResultadoPositive = diaResultado >= 0;
+  const diaMetodos = (diaIngresos.porMetodo || []).filter(
+    (row) => row.metodo !== 'otro' || (Number(row.total) || 0) > 0
+  );
+  const movimientosDia = diaView.movimientos || [];
+  const showDiaLoader = vista === 'dia' && !diaMatches && loadingDia;
 
   return (
     <>
       <ScrollView
         style={{ flex: 1 }}
         contentContainerStyle={{ paddingHorizontal: 20, paddingTop: 12, paddingBottom: 40 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={cc} />}
+        refreshControl={
+          <RefreshControl
+            refreshing={vista === 'dia' ? refreshingDia : refreshing}
+            onRefresh={vista === 'dia' ? onRefreshDia : onRefresh}
+            tintColor={cc}
+          />
+        }
       >
         <View style={styles.topRow}>
           <View style={{ flex: 1, paddingRight: 10 }}>
-            <Text style={[s.sectionTitle, { color: theme.text, marginBottom: 2 }]}>Caja</Text>
-            <Text style={[s.sectionSub, { color: theme.textMuted, marginBottom: 0 }]}>
-              Panorama del período · {periodLabel}
-            </Text>
+            <Text style={[s.sectionTitle, { color: theme.text, marginBottom: 0 }]}>Caja</Text>
           </View>
+          {vista === 'mes' ? (
+            <TouchableOpacity
+              onPress={() => setVendedoresOpen(true)}
+              style={[styles.topBtn, { borderColor: theme.border, backgroundColor: `${cc}14` }]}
+              accessibilityRole="button"
+              accessibilityLabel="Ver vendedores"
+            >
+              <Ionicons name="people-outline" size={18} color={cc} />
+              <Text style={[styles.topBtnText, { color: theme.text }]}>Vendedores</Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
+
+        <View style={[styles.vistaToggle, { borderColor: theme.border, backgroundColor: theme.surface }]}>
           <TouchableOpacity
-            onPress={() => setVendedoresOpen(true)}
-            style={[styles.topBtn, { borderColor: theme.border, backgroundColor: `${cc}14` }]}
+            onPress={() => setVista('mes')}
+            style={[styles.vistaBtn, vista === 'mes' ? { backgroundColor: `${cc}22` } : null]}
             accessibilityRole="button"
-            accessibilityLabel="Ver vendedores"
+            accessibilityState={{ selected: vista === 'mes' }}
           >
-            <Ionicons name="people-outline" size={18} color={cc} />
-            <Text style={[styles.topBtnText, { color: theme.text }]}>Vendedores</Text>
+            <Text style={{ color: theme.text, fontSize: 13, fontWeight: '700' }}>Mes</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            onPress={() => setVista('dia')}
+            style={[styles.vistaBtn, vista === 'dia' ? { backgroundColor: `${cc}22` } : null]}
+            accessibilityRole="button"
+            accessibilityState={{ selected: vista === 'dia' }}
+          >
+            <Text style={{ color: theme.text, fontSize: 13, fontWeight: '700' }}>Caja del día</Text>
           </TouchableOpacity>
         </View>
 
+        {vista === 'dia' ? (
+          <>
+            <View style={styles.dayNav}>
+              <TouchableOpacity
+                onPress={goPrevDay}
+                style={[styles.dayNavBtn, { borderColor: theme.border }]}
+                accessibilityRole="button"
+                accessibilityLabel="Día anterior"
+              >
+                <Ionicons name="chevron-back" size={20} color={theme.text} />
+              </TouchableOpacity>
+              <View style={{ flex: 1 }}>
+                <CalendarDateField
+                  theme={theme}
+                  colorMarca={cc}
+                  value={isoCalendarDateToDisplay(fechaDia)}
+                  maxYmd={hoy}
+                  onChange={(display) => {
+                    const ymd = displayDateToIsoCalendar(display);
+                    if (!ymd) return;
+                    setFechaDia(ymd > todayYmd() ? todayYmd() : ymd);
+                  }}
+                  style={{ marginBottom: 0 }}
+                />
+              </View>
+              <TouchableOpacity
+                onPress={goNextDay}
+                disabled={!canGoNext}
+                style={[
+                  styles.dayNavBtn,
+                  { borderColor: theme.border, opacity: canGoNext ? 1 : 0.35 },
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel="Día siguiente"
+              >
+                <Ionicons name="chevron-forward" size={20} color={theme.text} />
+              </TouchableOpacity>
+            </View>
+            <View style={styles.dayMetaRow}>
+              <Text style={[styles.dayLabel, { color: theme.textMuted }]} numberOfLines={2}>
+                {formatDayLabel(fechaDia)}
+              </Text>
+              {fechaDia !== hoy ? (
+                <TouchableOpacity onPress={() => setFechaDia(todayYmd())} hitSlop={8}>
+                  <Text style={{ color: cc, fontWeight: '700', fontSize: 13 }}>Hoy</Text>
+                </TouchableOpacity>
+              ) : null}
+            </View>
+
+            {showDiaLoader ? (
+              <ClubSpinLoader size={48} style={{ marginTop: 28 }} />
+            ) : (
+              <>
+                <View style={styles.summaryRow}>
+                  <Pressable style={{ flex: 1 }} onPress={() => setMediosDiaOpen(true)}>
+                    <DesignCard style={styles.summaryCard} theme={theme} isDarkMode={isDarkMode} accent={cc}>
+                      <View style={styles.summaryInner}>
+                        <View style={styles.summaryTitleRow}>
+                          <Text style={[styles.summaryLabel, { color: theme.textMuted }]}>Ingresos</Text>
+                          <Ionicons name="chevron-forward" size={14} color={theme.textMuted} />
+                        </View>
+                        <Text style={[styles.summaryValue, { color: '#10b981' }]}>
+                          {fmtMoney(diaIngresos.total)}
+                        </Text>
+                        <Text style={[styles.summaryHint, { color: theme.textMuted }]}>
+                          Tocá para ver medios
+                        </Text>
+                      </View>
+                    </DesignCard>
+                  </Pressable>
+                  <DesignCard style={styles.summaryCard} theme={theme} isDarkMode={isDarkMode} accent={cc}>
+                    <View style={styles.summaryInner}>
+                      <Text style={[styles.summaryLabel, { color: theme.textMuted }]}>Egresos</Text>
+                      <Text style={[styles.summaryValue, { color: '#ef4444' }]}>
+                        {fmtMoney(diaEgresos.total)}
+                      </Text>
+                      <Text style={[styles.summaryHint, { color: theme.textMuted }]}>del día</Text>
+                    </View>
+                  </DesignCard>
+                </View>
+
+                <DesignCard style={{ marginBottom: 14 }} theme={theme} isDarkMode={isDarkMode} accent={cc}>
+                  <View style={styles.resultadoInner}>
+                    <Text style={[styles.summaryLabel, { color: theme.textMuted }]}>Resultado</Text>
+                    <Text
+                      style={[
+                        styles.resultadoValue,
+                        { color: diaResultadoPositive ? '#10b981' : '#ef4444' },
+                      ]}
+                    >
+                      {fmtMoney(diaResultado)}
+                    </Text>
+                    <Text style={[styles.summaryHint, { color: theme.textMuted }]}>
+                      {diaData.cantidad || 0} movimiento{(diaData.cantidad || 0) === 1 ? '' : 's'}
+                    </Text>
+                  </View>
+                </DesignCard>
+
+                <Text style={[styles.sectionHead, { color: theme.text }]}>Movimientos</Text>
+                <DesignCard theme={theme} isDarkMode={isDarkMode} accent={cc}>
+                  <View style={styles.sectionBody}>
+                    {movimientosDia.length === 0 ? (
+                      <Text style={{ color: theme.textMuted, paddingVertical: 16, paddingHorizontal: 10, fontSize: 14, lineHeight: 20 }}>
+                        No hay cobros ni pagos registrados en este día.
+                      </Text>
+                    ) : (
+                      movimientosDia.map((mov, idx) => {
+                        const meta = ORIGEN_META[mov.origen] || { label: mov.concepto || 'Movimiento', icon: 'swap-horizontal-outline' };
+                        const ingreso = mov.flujo === 'ingreso';
+                        const metodo = metodoPagoLabel(mov.metodo);
+                        return (
+                          <View
+                            key={mov.id || `${mov.origen}-${idx}`}
+                            style={[
+                              styles.movRow,
+                              { borderBottomColor: theme.border },
+                              idx === movimientosDia.length - 1 ? { borderBottomWidth: 0 } : null,
+                            ]}
+                          >
+                            <View style={[styles.rowIcon, { backgroundColor: `${ingreso ? '#10b981' : '#ef4444'}18` }]}>
+                              <Ionicons
+                                name={meta.icon}
+                                size={18}
+                                color={ingreso ? '#10b981' : '#ef4444'}
+                              />
+                            </View>
+                            <View style={{ flex: 1, paddingRight: 8 }}>
+                              <Text style={[styles.movTitle, { color: theme.text }]} numberOfLines={1}>
+                                {mov.concepto || meta.label}
+                              </Text>
+                              <Text style={[styles.movDetail, { color: theme.textMuted }]} numberOfLines={2}>
+                                {[mov.hora, mov.detalle, metodo].filter(Boolean).join(' · ')}
+                              </Text>
+                              {mov.registradoPor ? (
+                                <Text style={[styles.movDetail, { color: theme.textMuted }]} numberOfLines={1}>
+                                  Registró {mov.registradoPor}
+                                </Text>
+                              ) : null}
+                            </View>
+                            <Text style={[styles.movAmount, { color: ingreso ? '#10b981' : '#ef4444' }]}>
+                              {ingreso ? '+' : '−'}{fmtMoney(mov.monto)}
+                            </Text>
+                          </View>
+                        );
+                      })
+                    )}
+                  </View>
+                </DesignCard>
+              </>
+            )}
+          </>
+        ) : (
+          <>
         <View style={styles.summaryRow}>
           <Pressable style={{ flex: 1 }} onPress={() => setMediosOpen(true)}>
             <DesignCard style={styles.summaryCard} theme={theme} isDarkMode={isDarkMode} accent={cc}>
@@ -361,6 +653,8 @@ export default function CajaTab({
             </View>
           </View>
         </DesignCard>
+          </>
+        )}
       </ScrollView>
 
       <FormSheet
@@ -391,6 +685,35 @@ export default function CajaTab({
               last={idx === metodosVisibles.length - 1}
             />
           ))}
+        </View>
+      </FormSheet>
+
+      <FormSheet
+        visible={mediosDiaOpen}
+        onClose={() => setMediosDiaOpen(false)}
+        title="Por medio de pago"
+        subtitle={`Ingresos del día · ${isoCalendarDateToDisplay(fechaDia)}`}
+        theme={theme}
+        isDarkMode={isDarkMode}
+      >
+        <View style={styles.sheetBody}>
+          {diaMetodos.every((row) => !(Number(row.total) || 0)) ? (
+            <Text style={{ color: theme.textMuted, paddingVertical: 16, fontSize: 14, lineHeight: 20 }}>
+              No hay ingresos cobrados en este día.
+            </Text>
+          ) : (
+            diaMetodos.map((row, idx) => (
+              <Row
+                key={row.metodo}
+                label={metodoPagoLabel(row.metodo) || row.metodo}
+                icon={metodoPagoIcon(row.metodo)}
+                colorMarca={cc}
+                theme={theme}
+                primary={fmtMoney(row.total)}
+                last={idx === diaMetodos.length - 1}
+              />
+            ))
+          )}
         </View>
       </FormSheet>
 
@@ -516,4 +839,51 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     borderWidth: 1,
   },
+  vistaToggle: {
+    flexDirection: 'row',
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 4,
+    marginBottom: 14,
+    gap: 4,
+  },
+  vistaBtn: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 9,
+    borderRadius: 9,
+  },
+  dayNav: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 8,
+  },
+  dayNavBtn: {
+    width: 42,
+    height: 46,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dayMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    marginBottom: 12,
+    paddingHorizontal: 2,
+  },
+  dayLabel: { flex: 1, fontSize: 13, fontWeight: '600' },
+  movRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  movTitle: { fontSize: 15, fontWeight: '700' },
+  movDetail: { fontSize: 12, marginTop: 2, lineHeight: 16 },
+  movAmount: { fontSize: 14, fontWeight: '800' },
 });
