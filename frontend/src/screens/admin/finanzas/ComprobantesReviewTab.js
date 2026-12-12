@@ -1,7 +1,8 @@
 import React, { useCallback, useContext, useState } from 'react';
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, Modal, Image, TextInput, ScrollView, RefreshControl, KeyboardAvoidingView, Platform } from 'react-native';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, Modal, Image, TextInput, RefreshControl, KeyboardAvoidingView, Platform } from 'react-native';
 import ClubSpinLoader from '../../../components/ClubSpinLoader';
 import ButtonDotsLoader from '../../../components/ButtonDotsLoader';
+import ZoomableImage from '../../../components/ZoomableImage';
 import { Ionicons } from '@expo/vector-icons';
 import { clubApi } from '../../../utils/api';
 import { readScreenCache, useCachedFocusLoad } from '../../../hooks/useCachedFocusLoad';
@@ -216,9 +217,7 @@ export default function ComprobantesReviewTab({ clubData, theme, primaryColor, g
             <TouchableOpacity style={styles.viewerClose} onPress={() => setViewerUrl('')}>
               <Ionicons name="close" size={28} color={theme.icon} />
             </TouchableOpacity>
-            <ScrollView maximumZoomScale={3} minimumZoomScale={1} contentContainerStyle={styles.viewerScroll}>
-              <Image source={{ uri: viewerUrl }} style={styles.viewerImg} resizeMode="contain" />
-            </ScrollView>
+            <ZoomableImage uri={viewerUrl} theme={theme} height={420} />
           </View>
         </View>
       </Modal>
@@ -299,8 +298,6 @@ const styles = StyleSheet.create({
   viewerBackdrop: { ...StyleSheet.absoluteFillObject },
   viewerBox: { margin: 16, borderRadius: 12, overflow: 'hidden', maxHeight: '85%' },
   viewerClose: { alignSelf: 'flex-end', padding: 12, zIndex: 2 },
-  viewerScroll: { alignItems: 'center', padding: 8 },
-  viewerImg: { width: '100%', height: 420 },
   rejectSheet: { margin: 20, borderRadius: 14, padding: 20 },
   rejectTitle: { fontSize: 18, fontWeight: '800', marginBottom: 8 },
   rejectHint: { fontSize: 14, lineHeight: 20, marginBottom: 12 },
