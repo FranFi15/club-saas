@@ -18,7 +18,7 @@
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.hermesclubapp.app",
-      "buildNumber": "40"
+      "buildNumber": "41"
     },
     "androidStatusBar": {
       "translucent": true,
@@ -27,7 +27,7 @@
     },
     "android": {
       "package": "com.hermesclubapp.app",
-      "versionCode": 45,
+      "versionCode": 46,
       "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "foregroundImage": "./assets/androidicon.png",

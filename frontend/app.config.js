@@ -29,7 +29,7 @@ export default ({ config }) => ({
   ios: {
     ...config.ios,
     bundleIdentifier: IOS_BUNDLE_ID,
-    buildNumber: config.ios?.buildNumber || '40',
+    buildNumber: config.ios?.buildNumber || '41',
     associatedDomains: [`applinks:${APP_WEB_HOST}`],
     infoPlist: {
       ...config.ios?.infoPlist,
@@ -57,7 +57,7 @@ export default ({ config }) => ({
   android: {
     ...config.android,
     package: ANDROID_PACKAGE,
-    versionCode: config.android?.versionCode || 45,
+    versionCode: config.android?.versionCode || 46,
     intentFilters: [
       {
         action: 'VIEW',
