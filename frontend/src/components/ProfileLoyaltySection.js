@@ -42,6 +42,13 @@ function aspectRatioFrom(value) {
   return 16 / 9;
 }
 
+function benefitLines(text) {
+  return String(text || '')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+}
+
 function rewardLimitMeta(r) {
   const parts = [];
   if (r?.vigenciaHasta) {
@@ -97,7 +104,9 @@ export default function ProfileLoyaltySection({
     : '';
   const [me, setMe] = useState(null);
   const [rewards, setRewards] = useState([]);
-  const [textBenefits, setTextBenefits] = useState([]);
+  const [benefitSponsors, setBenefitSponsors] = useState([]);
+  const [benefitsMoroso, setBenefitsMoroso] = useState(false);
+  const [benefitsMessage, setBenefitsMessage] = useState('');
   const [open, setOpen] = useState(false);
   const [busyId, setBusyId] = useState(null);
   const [voucher, setVoucher] = useState(null);
@@ -122,29 +131,18 @@ export default function ProfileLoyaltySection({
       clubApi.get('/financial/sponsors/my-benefits', { headers: h }).catch(() => ({ data: { sponsors: [] } })),
     ]);
     const sponsors = Array.isArray(benRes.data?.sponsors) ? benRes.data.sponsors : [];
-    const textRows = sponsors
-      .map((sp) => ({
-        _id: sp._id,
-        nombre: sp.nombre,
-        lines: String(sp.beneficios || '')
-          .split(/\r?\n/)
-          .map((l) => l.trim())
-          .filter(Boolean),
-      }))
-      .filter((s) => s.lines.length);
     const apiRewards = Array.isArray(rwRes.data?.rewards) ? rwRes.data.rewards : [];
-    const freeFromBenefits = sponsors.flatMap((sp) =>
-      (Array.isArray(sp.descuentosLibres) ? sp.descuentosLibres : []).map((d) => ({
-        ...d,
-        costoPuntos: 0,
-        sponsor: { _id: sp._id, nombre: sp.nombre, fotoUrl: sp.fotoUrl },
-      })),
-    );
     const loyaltyOn = !!meRes.data?.enabled;
+    // Credit canjes from loyalty API; free benefits come from my-benefits (with fotos).
+    const creditRewards = loyaltyOn
+      ? apiRewards.filter((r) => Number(r.costoPuntos) > 0)
+      : [];
     return {
       me: meRes.data,
-      rewards: loyaltyOn ? apiRewards : freeFromBenefits,
-      textBenefits: textRows,
+      rewards: creditRewards,
+      benefitSponsors: sponsors,
+      benefitsMoroso: !!benRes.data?.moroso,
+      benefitsMessage: benRes.data?.message || '',
     };
   }, [clubData?.urlIdentifier, headers]);
 
@@ -155,7 +153,9 @@ export default function ProfileLoyaltySection({
     onFetched: (data) => {
       setMe(data.me || null);
       setRewards(Array.isArray(data.rewards) ? data.rewards : []);
-      setTextBenefits(Array.isArray(data.textBenefits) ? data.textBenefits : []);
+      setBenefitSponsors(Array.isArray(data.benefitSponsors) ? data.benefitSponsors : []);
+      setBenefitsMoroso(!!data.benefitsMoroso);
+      setBenefitsMessage(data.benefitsMessage || '');
     },
     onFetchError: () => setMe(null),
   });
@@ -167,25 +167,23 @@ export default function ProfileLoyaltySection({
     setTab('canjes');
   };
 
-  const filteredRewards = useMemo(() => {
+  const creditRewards = useMemo(() => {
     const q = sponsorFilter.trim().toLowerCase();
-    if (!q) return rewards;
-    return rewards.filter((r) => String(r.sponsor?.nombre || '').toLowerCase().includes(q));
+    const list = rewards.filter((r) => Number(r.costoPuntos) > 0);
+    if (!q) return list;
+    return list.filter((r) => String(r.sponsor?.nombre || '').toLowerCase().includes(q));
   }, [rewards, sponsorFilter]);
 
-  const creditRewards = useMemo(
-    () => filteredRewards.filter((r) => Number(r.costoPuntos) > 0),
-    [filteredRewards],
-  );
-  const freeRewards = useMemo(
-    () => filteredRewards.filter((r) => Number(r.costoPuntos) <= 0),
-    [filteredRewards],
-  );
-  const filteredTextBenefits = useMemo(() => {
+  const filteredBenefitSponsors = useMemo(() => {
+    const withContent = benefitSponsors.filter((sp) => {
+      const lines = benefitLines(sp.beneficios);
+      const free = Array.isArray(sp.descuentosLibres) ? sp.descuentosLibres : [];
+      return lines.length > 0 || free.length > 0;
+    });
     const q = sponsorFilter.trim().toLowerCase();
-    if (!q) return textBenefits;
-    return textBenefits.filter((s) => String(s.nombre || '').toLowerCase().includes(q));
-  }, [textBenefits, sponsorFilter]);
+    if (!q) return withContent;
+    return withContent.filter((s) => String(s.nombre || '').toLowerCase().includes(q));
+  }, [benefitSponsors, sponsorFilter]);
 
   if (loading && !me) {
     if (embedded) return null;
@@ -457,82 +455,132 @@ export default function ProfileLoyaltySection({
                       ) : null}
                     </View>
 
-                    {!rewards.length && !textBenefits.length ? (
-                      <Text style={{ color: theme.textMuted }}>No hay canjes ni beneficios disponibles.</Text>
-                    ) : !filteredRewards.length && !filteredTextBenefits.length ? (
-                      <Text style={{ color: theme.textMuted }}>Ningún sponsor coincide con la búsqueda.</Text>
+                    {benefitsMoroso ? (
+                      <View
+                        style={[
+                          styles.morosoBox,
+                          { backgroundColor: theme.surface, borderColor: theme.border },
+                        ]}
+                      >
+                        <Ionicons name="lock-closed-outline" size={28} color={theme.textMuted} />
+                        <Text style={[styles.eventCardTitle, { color: theme.text, marginTop: 8 }]}>
+                          Cuotas pendientes
+                        </Text>
+                        <Text style={{ color: theme.textMuted, textAlign: 'center', fontSize: 13 }}>
+                          {benefitsMessage ||
+                            'Los beneficios de sponsors están disponibles cuando estás al día con tus cuotas.'}
+                        </Text>
+                      </View>
+                    ) : !creditRewards.length && !filteredBenefitSponsors.length ? (
+                      <Text style={{ color: theme.textMuted }}>
+                        {sponsorFilter.trim()
+                          ? 'Ningún sponsor coincide con la búsqueda.'
+                          : 'No hay canjes ni beneficios disponibles.'}
+                      </Text>
                     ) : (
                       <>
-                        {freeRewards.length || filteredTextBenefits.length ? (
+                        {filteredBenefitSponsors.length ? (
                           <Text style={[styles.section, { color: theme.text }]}>Beneficios</Text>
                         ) : null}
-                        {freeRewards.map((r) => {
-                          const grey = theme.textMuted || '#9ca3af';
-                          const ratio = aspectRatioFrom(r.fotoAspect);
+                        {filteredBenefitSponsors.map((sp) => {
+                          const lines = benefitLines(sp.beneficios);
+                          const free = Array.isArray(sp.descuentosLibres) ? sp.descuentosLibres : [];
                           return (
                             <View
-                              key={`free-${String(r._id)}`}
+                              key={`sp-${String(sp._id)}`}
                               style={[
-                                styles.eventCard,
+                                styles.sponsorCard,
                                 { borderColor: theme.border, backgroundColor: theme.surface },
                               ]}
                             >
-                              {r.fotoUrl ? (
-                                <Image
-                                  source={{ uri: r.fotoUrl }}
-                                  style={[styles.eventCardImage, { aspectRatio: ratio }]}
-                                  resizeMode="cover"
-                                />
-                              ) : (
-                                <View
-                                  style={[
-                                    styles.eventCardImage,
-                                    styles.eventCardImageEmpty,
-                                    { aspectRatio: ratio, backgroundColor: `${cc}22` },
-                                  ]}
-                                >
-                                  <Ionicons name="gift-outline" size={36} color={cc} />
-                                </View>
-                              )}
-                              <View style={styles.eventCardBody}>
-                                <Text style={[styles.eventCardTitle, { color: theme.text }]} numberOfLines={2}>
-                                  {r.titulo}
-                                </Text>
-                                {r.sponsor?.nombre ? (
-                                  <View style={styles.metaRow}>
-                                    <Ionicons name="storefront-outline" size={14} color={grey} />
-                                    <Text style={[styles.metaText, { color: grey }]} numberOfLines={1}>
-                                      {r.sponsor.nombre}
-                                    </Text>
+                              <View style={styles.sponsorHead}>
+                                {sp.fotoUrl ? (
+                                  <Image source={{ uri: sp.fotoUrl }} style={styles.sponsorLogo} />
+                                ) : (
+                                  <View
+                                    style={[
+                                      styles.sponsorLogoPh,
+                                      { backgroundColor: theme.background, borderColor: theme.border },
+                                    ]}
+                                  >
+                                    <Ionicons name="ribbon-outline" size={26} color={cc} />
                                   </View>
-                                ) : null}
-                                {rewardLimitMeta(r) ? (
-                                  <Text style={{ color: grey, fontSize: 12, marginTop: 6 }} numberOfLines={2}>
-                                    {rewardLimitMeta(r)}
+                                )}
+                                <View style={{ flex: 1, minWidth: 0 }}>
+                                  <Text
+                                    style={[styles.eventCardTitle, { color: theme.text, marginBottom: 0 }]}
+                                    numberOfLines={2}
+                                  >
+                                    {sp.nombre}
                                   </Text>
-                                ) : null}
-                                <Text style={{ color: cc, fontWeight: '800', marginTop: 8 }}>Sin créditos</Text>
+                                </View>
                               </View>
+
+                              {free.length ? (
+                                <>
+                                  <Text style={[styles.discountLabel, { color: theme.textMuted }]}>
+                                    Descuentos
+                                  </Text>
+                                  {free.map((d) => {
+                                    const ratio = aspectRatioFrom(d.fotoAspect);
+                                    const img = d.fotoUrl || sp.fotoUrl || '';
+                                    return (
+                                      <View
+                                        key={String(d._id)}
+                                        style={[
+                                          styles.freeCard,
+                                          { borderColor: theme.border, backgroundColor: theme.background },
+                                        ]}
+                                      >
+                                        {img ? (
+                                          <Image
+                                            source={{ uri: img }}
+                                            style={[styles.freeImage, { aspectRatio: ratio }]}
+                                            resizeMode="cover"
+                                          />
+                                        ) : null}
+                                        <View style={styles.freeBody}>
+                                          <Text
+                                            style={[styles.freeTitle, { color: theme.text }]}
+                                            numberOfLines={2}
+                                          >
+                                            {d.titulo}
+                                          </Text>
+                                          {d.descripcion ? (
+                                            <Text
+                                              style={{ color: theme.textMuted, fontSize: 13, marginTop: 4 }}
+                                            >
+                                              {d.descripcion}
+                                            </Text>
+                                          ) : null}
+                                        </View>
+                                      </View>
+                                    );
+                                  })}
+                                </>
+                              ) : null}
+
+                              {lines.length ? (
+                                <>
+                                  <Text
+                                    style={[
+                                      styles.discountLabel,
+                                      { color: theme.textMuted, marginTop: free.length ? 12 : 0 },
+                                    ]}
+                                  >
+                                    {free.length ? 'Otros beneficios' : 'Descuento / beneficios'}
+                                  </Text>
+                                  {lines.map((line) => (
+                                    <View key={line} style={styles.metaRow}>
+                                      <Ionicons name="pricetag" size={14} color={cc} />
+                                      <Text style={[styles.metaText, { color: theme.text }]}>{line}</Text>
+                                    </View>
+                                  ))}
+                                </>
+                              ) : null}
                             </View>
                           );
                         })}
-                        {filteredTextBenefits.map((sp) => (
-                          <View
-                            key={`txt-${String(sp._id)}`}
-                            style={[
-                              styles.eventCard,
-                              { borderColor: theme.border, backgroundColor: theme.surface, padding: 12 },
-                            ]}
-                          >
-                            <Text style={[styles.eventCardTitle, { color: theme.text }]}>{sp.nombre}</Text>
-                            {sp.lines.map((line) => (
-                              <View key={line} style={styles.metaRow}>
-                                <Ionicons name="pricetag" size={14} color={cc} />
-                                <Text style={[styles.metaText, { color: theme.text }]}>{line}</Text>
-                              </View>
-                            ))}
-                          </View>
-                        ))}
 
                         {creditRewards.length ? (
                           <Text style={[styles.section, { color: theme.text, marginTop: 8 }]}>
@@ -547,6 +595,7 @@ export default function ProfileLoyaltySection({
                           const grey = theme.textMuted || '#9ca3af';
                           const ratio = aspectRatioFrom(r.fotoAspect);
                           const limitLine = rewardLimitMeta(r);
+                          const img = r.fotoUrl || r.sponsor?.fotoUrl || '';
                           let statusHint = '';
                           if (exhausted) statusHint = 'No disponible';
                           else if (unaffordable) statusHint = 'Saldo insuficiente';
@@ -562,9 +611,9 @@ export default function ProfileLoyaltySection({
                                 },
                               ]}
                             >
-                              {r.fotoUrl ? (
+                              {img ? (
                                 <Image
-                                  source={{ uri: r.fotoUrl }}
+                                  source={{ uri: img }}
                                   style={[styles.eventCardImage, { aspectRatio: ratio }]}
                                   resizeMode="cover"
                                 />
@@ -781,6 +830,45 @@ const styles = StyleSheet.create({
   eventCardTitle: { fontSize: 17, fontWeight: '800', marginBottom: 8 },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 4 },
   metaText: { fontSize: 13, flex: 1 },
+  sponsorCard: {
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 14,
+    marginBottom: 12,
+  },
+  sponsorHead: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 },
+  sponsorLogo: { width: 64, height: 64, borderRadius: 12 },
+  sponsorLogoPh: {
+    width: 64,
+    height: 64,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  discountLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.4,
+    textTransform: 'uppercase',
+    marginBottom: 8,
+  },
+  freeCard: {
+    borderWidth: 1,
+    borderRadius: 10,
+    overflow: 'hidden',
+    marginBottom: 8,
+  },
+  freeImage: { width: '100%' },
+  freeBody: { padding: 10 },
+  freeTitle: { fontSize: 15, fontWeight: '800' },
+  morosoBox: {
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 20,
+    alignItems: 'center',
+    gap: 8,
+  },
   eventCardFooter: {
     flexDirection: 'row',
     alignItems: 'center',

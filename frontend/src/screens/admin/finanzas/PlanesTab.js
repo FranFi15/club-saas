@@ -99,21 +99,28 @@ export default function PlanesTab({
     }
   };
 
-  const activePlans = useMemo(() => plans.filter((p) => p.activo !== false), [plans]);
+  const planList = Array.isArray(plans) ? plans : [];
+  const disciplineList = Array.isArray(disciplines) ? disciplines : [];
+  const categoryList = Array.isArray(categories) ? categories : [];
+
+  const activePlans = useMemo(
+    () => planList.filter((p) => p.activo !== false),
+    [planList],
+  );
 
   const filteredPlans = useMemo(() => {
     const q = planSearch.trim().toLowerCase();
-    if (!q) return plans;
-    return plans.filter((p) => {
+    if (!q) return planList;
+    return planList.filter((p) => {
       const nombre = (p.nombre || '').toLowerCase();
       const desc = (p.descripcion || '').toLowerCase();
       return nombre.includes(q) || desc.includes(q);
     });
-  }, [plans, planSearch]);
+  }, [planList, planSearch]);
 
   const categoriesByDiscipline = useMemo(() => {
     const map = {};
-    (categories || []).forEach((cat) => {
+    categoryList.forEach((cat) => {
       const did = String(cat.disciplina?._id || cat.disciplina || '');
       if (!did) return;
       if (!map[did]) map[did] = [];
@@ -123,12 +130,12 @@ export default function PlanesTab({
       map[k].sort((a, b) => (a.nombre || '').localeCompare(b.nombre || '', 'es'));
     });
     return map;
-  }, [categories]);
+  }, [categoryList]);
 
   const planLabel = (planRef) => {
     if (!planRef) return null;
     if (typeof planRef === 'object' && planRef.nombre) return planRef;
-    const p = plans.find((x) => String(x._id) === String(planRef));
+    const p = planList.find((x) => String(x._id) === String(planRef));
     return p || null;
   };
 
@@ -136,7 +143,7 @@ export default function PlanesTab({
 
   const filteredAssignment = useMemo(() => {
     const q = assignQuery;
-    return (disciplines || [])
+    return disciplineList
       .map((disc) => {
         const did = String(disc._id);
         const allCats = categoriesByDiscipline[did] || [];
@@ -161,7 +168,7 @@ export default function PlanesTab({
         return null;
       })
       .filter(Boolean);
-  }, [disciplines, categoriesByDiscipline, assignQuery, plans]);
+  }, [disciplineList, categoriesByDiscipline, assignQuery, planList]);
 
   const toggleDisc = (id) => {
     const key = String(id);
@@ -175,10 +182,10 @@ export default function PlanesTab({
   const currentPlanId = () => {
     if (!assignTarget) return null;
     if (assignTarget.type === 'discipline') {
-      const d = disciplines.find((x) => String(x._id) === String(assignTarget.id));
+      const d = disciplineList.find((x) => String(x._id) === String(assignTarget.id));
       return d?.planDefault?._id || d?.planDefault || null;
     }
-    const c = categories.find((x) => String(x._id) === String(assignTarget.id));
+    const c = categoryList.find((x) => String(x._id) === String(assignTarget.id));
     return c?.planDefault?._id || c?.planDefault || null;
   };
 
@@ -288,7 +295,7 @@ export default function PlanesTab({
     </TouchableOpacity>
   );
 
-  const loading = isLoadingPlans && !plans.length;
+  const loading = isLoadingPlans && !planList.length;
 
   return (
     <View style={s.tabPanel}>
@@ -424,9 +431,9 @@ export default function PlanesTab({
           ) : null}
         </View>
 
-        {isLoadingStructure && !disciplines.length ? (
+        {isLoadingStructure && !disciplineList.length ? (
           <ClubSpinLoader size={40} style={{ marginTop: 20 }} />
-        ) : disciplines.length === 0 ? (
+        ) : disciplineList.length === 0 ? (
           <View style={[s.empty, { marginTop: 10 }]}>
             <Text style={[s.emptySub, { color: theme.textMuted }]}>No hay disciplinas cargadas.</Text>
           </View>

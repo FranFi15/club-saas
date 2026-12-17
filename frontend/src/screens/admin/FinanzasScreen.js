@@ -685,7 +685,7 @@ export default function FinanzasScreen({ route }) {
     try {
       const h = await getHeaders();
       const r = await clubApi.get('/financial/plans', { headers: h });
-      setPlans(r.data || []);
+      setPlans(Array.isArray(r.data) ? r.data : []);
     } catch (e) {
       showAlert('Error', e.response?.data?.message || 'No se pudieron cargar los planes.');
     } finally {
@@ -701,8 +701,8 @@ export default function FinanzasScreen({ route }) {
         clubApi.get('/disciplines', { headers: h }),
         clubApi.get('/categories', { headers: h }),
       ]);
-      setDisciplines(discRes.data || []);
-      setCategories(catRes.data || []);
+      setDisciplines(Array.isArray(discRes.data) ? discRes.data : []);
+      setCategories(Array.isArray(catRes.data) ? catRes.data : []);
     } catch (e) {
       showAlert('Error', e.response?.data?.message || 'No se pudo cargar disciplinas y categorías.');
     } finally {
@@ -1510,12 +1510,10 @@ export default function FinanzasScreen({ route }) {
             const pick = (action) => {
               setMoreBackdropArmed(false);
               closeMoreMenu();
-              // Web: defer so the same click doesn't hit content under the menu.
-              if (Platform.OS === 'web') {
-                setTimeout(() => action?.(), 80);
-              } else {
-                action?.();
-              }
+              // Defer until the acciones Modal finishes closing. Opening Planes/Caja/
+              // Revisión while unmounting the pager + Modal was crashing natively.
+              const delay = Platform.OS === 'web' ? 80 : 320;
+              setTimeout(() => action?.(), delay);
             };
             const accionesMenu = (
               <View style={financeHeader.menuOverlay}>
