@@ -13,7 +13,7 @@ import {
     zonedWallTimeToDate,
 } from '../utils/timeHelper.js';
 import { roleQueryMany, userHasRole } from '../constants/userRoles.js';
-import { isAutoPaymentGenerationEnabled } from './autoPaymentGeneration.service.js';
+import { isAutoSocialEnabled } from './autoPaymentGeneration.service.js';
 
 export function sanitizeSocialFeeRoles(roles, { allowEmpty = false } = {}) {
     if (!Array.isArray(roles)) {
@@ -322,7 +322,7 @@ export async function ensureCurrentMonthSocialFeeForUser(
     user,
     timezone = DEFAULT_CLUB_TIMEZONE,
 ) {
-    if (!(await isAutoPaymentGenerationEnabled(models))) {
+    if (!(await isAutoSocialEnabled(models))) {
         return { created: false, omitted: true, skipped: true, reason: 'auto_disabled' };
     }
     const { mes, anio } = calendarMonthYearInTz(new Date(), timezone);

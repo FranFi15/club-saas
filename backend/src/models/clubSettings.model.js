@@ -37,6 +37,9 @@ const clubSettingsSchema = new mongoose.Schema(
          * Clubs que facturan a mano pueden apagarlo desde Cuotas y Planes.
          */
         generacionAutomaticaCuotas: { type: Boolean, default: true },
+        /** Sub-switches cuando generacionAutomaticaCuotas está activo. */
+        generacionAutomaticaDeportiva: { type: Boolean, default: true },
+        generacionAutomaticaSocial: { type: Boolean, default: true },
 
         /**
          * Si true, se crea/sincroniza un chat grupal con todo el personal del club

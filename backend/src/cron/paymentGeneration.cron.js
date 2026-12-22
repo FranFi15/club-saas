@@ -8,7 +8,7 @@ import {
     endBillingForEndedSchedules,
     resumeBillingForActiveSchedules,
 } from '../services/endBillingAfterGrilla.service.js';
-import { isAutoPaymentGenerationEnabled } from '../services/autoPaymentGeneration.service.js';
+import { getAutoPaymentGenerationSettings } from '../services/autoPaymentGeneration.service.js';
 import { parseLocalHourEnv, shouldRunClubCron } from '../utils/clubCronTime.js';
 import {
     calendarMonthYearInTz,
@@ -70,29 +70,33 @@ export function startPaymentGenerationCron() {
                     console.error(`[cron-payments] ${t.urlIdentifier} billing grilla:`, be.message);
                 }
 
-                const autoPay = await isAutoPaymentGenerationEnabled(models);
-                if (!autoPay) {
+                const autoSettings = await getAutoPaymentGenerationSettings(models);
+                if (!autoSettings.generacionAutomaticaCuotas) {
                     console.log(
                         `[cron-payments] ${t.urlIdentifier}: generación automática desactivada (skip cuotas ${mes}/${anio}).`,
                     );
                     continue;
                 }
 
-                const stats = await generateMonthlyPaymentsForTenant(models, mes, anio, timezone);
-                totalCreadas += stats.cuotasCreadas;
                 ran += 1;
-                if (stats.cuotasCreadas > 0) {
-                    console.log(
-                        `[cron-payments] ${t.urlIdentifier}: ${stats.cuotasCreadas} cuota(s) nuevas (${mes}/${anio}), omitidas: ${stats.cuotasOmitidas}`,
-                    );
+                if (autoSettings.generacionAutomaticaDeportiva) {
+                    const stats = await generateMonthlyPaymentsForTenant(models, mes, anio, timezone);
+                    totalCreadas += stats.cuotasCreadas;
+                    if (stats.cuotasCreadas > 0) {
+                        console.log(
+                            `[cron-payments] ${t.urlIdentifier}: ${stats.cuotasCreadas} cuota(s) nuevas (${mes}/${anio}), omitidas: ${stats.cuotasOmitidas}`,
+                        );
+                    }
                 }
 
-                const social = await generateSocialFeesForTenant(models, mes, anio, timezone);
-                totalSociales += social.cuotasCreadas;
-                if (social.cuotasCreadas > 0) {
-                    console.log(
-                        `[cron-payments] ${t.urlIdentifier}: ${social.cuotasCreadas} cuota(s) social(es) nuevas (${mes}/${anio}), omitidas: ${social.cuotasOmitidas}`,
-                    );
+                if (autoSettings.generacionAutomaticaSocial) {
+                    const social = await generateSocialFeesForTenant(models, mes, anio, timezone);
+                    totalSociales += social.cuotasCreadas;
+                    if (social.cuotasCreadas > 0) {
+                        console.log(
+                            `[cron-payments] ${t.urlIdentifier}: ${social.cuotasCreadas} cuota(s) social(es) nuevas (${mes}/${anio}), omitidas: ${social.cuotasOmitidas}`,
+                        );
+                    }
                 }
             } catch (e) {
                 console.error(`[cron-payments] Tenant ${t.urlIdentifier}:`, e.message);

@@ -27,7 +27,7 @@ import { isClubMercadoPagoLinked } from '../services/mercadoPagoClub.service.js'
 import { getTransferBankData, setTransferBankData } from '../services/transferBank.service.js';
 import {
     getAutoPaymentGenerationSettings,
-    setAutoPaymentGenerationEnabled,
+    updateAutoPaymentGenerationSettings,
 } from '../services/autoPaymentGeneration.service.js';
 import { parsePageLimit, paginationMeta, buildAthleteSearchFilter, buildUserSearchFilter } from '../utils/pagination.js';
 import { sendCuotaReminders } from '../services/cuotaReminders.service.js';
@@ -150,14 +150,21 @@ const getPlans = asyncHandler(async (req, res) => {
 // @desc    Generar masivamente las cuotas del mes para inscripciones activas
 // @route   POST /api/financial/payments/generate
 const generarCuotasMes = asyncHandler(async (req, res) => {
-    const { mes, anio } = req.body;
-    const estadisticas = await generateMonthlyPaymentsForTenant(
-        req.models,
-        mes,
-        anio,
-        req.clubTimezone,
-    );
-    const cuotaSocial = await generateSocialFeesForTenant(req.models, mes, anio, req.clubTimezone);
+    const { mes, anio, incluirDeportiva = true, incluirSocial = true } = req.body || {};
+    const runDeportiva = incluirDeportiva !== false && incluirDeportiva !== 'false';
+    const runSocial = incluirSocial !== false && incluirSocial !== 'false';
+    if (!runDeportiva && !runSocial) {
+        res.status(400);
+        throw new Error('Elegí al menos un tipo de cuota para generar.');
+    }
+
+    const estadisticas = runDeportiva
+        ? await generateMonthlyPaymentsForTenant(req.models, mes, anio, req.clubTimezone)
+        : { cuotasCreadas: 0, cuotasOmitidas: 0, inscripcionesSinPlan: 0, omitidaPorFiltro: true };
+    const cuotaSocial = runSocial
+        ? await generateSocialFeesForTenant(req.models, mes, anio, req.clubTimezone)
+        : { cuotasCreadas: 0, cuotasOmitidas: 0, omitidaPorFiltro: true };
+
     res.status(201).json({
         message: 'Proceso de facturación completado.',
         estadisticas,
@@ -1203,15 +1210,27 @@ const getAutoPaymentGeneration = asyncHandler(async (req, res) => {
 });
 
 const updateAutoPaymentGeneration = asyncHandler(async (req, res) => {
-    const raw = req.body?.generacionAutomaticaCuotas;
-    if (raw === undefined) {
+    const {
+        generacionAutomaticaCuotas,
+        generacionAutomaticaDeportiva,
+        generacionAutomaticaSocial,
+    } = req.body || {};
+    if (
+        generacionAutomaticaCuotas === undefined &&
+        generacionAutomaticaDeportiva === undefined &&
+        generacionAutomaticaSocial === undefined
+    ) {
         res.status(400);
-        throw new Error('Indicá generacionAutomaticaCuotas (true/false).');
+        throw new Error('Indicá al menos un campo de generación automática (true/false).');
     }
-    const settings = await setAutoPaymentGenerationEnabled(req.models, raw);
+    const settings = await updateAutoPaymentGenerationSettings(req.models, {
+        generacionAutomaticaCuotas,
+        generacionAutomaticaDeportiva,
+        generacionAutomaticaSocial,
+    });
     res.json({
         message: settings.generacionAutomaticaCuotas
-            ? 'Generación automática activada: día 1 y al dar de alta o inscribir.'
+            ? 'Configuración de generación automática guardada.'
             : 'Generación automática desactivada. Podés generarlas o adelantarlas a mano.',
         ...settings,
     });

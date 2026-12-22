@@ -15,7 +15,7 @@ import {
 import { isBecaPlan, removeOpenTrainingPaymentsForBeca } from './becaPlan.service.js';
 import { userHasRole } from '../constants/userRoles.js';
 import { ensureSocialFeeForUser } from './generateSocialFees.service.js';
-import { isAutoPaymentGenerationEnabled } from './autoPaymentGeneration.service.js';
+import { isAutoDeportivaEnabled } from './autoPaymentGeneration.service.js';
 
 function paymentAmountsFromEnrollment(inscripcion, { partialMonthPct = 0 } = {}) {
     const plan = typeof inscripcion.plan === 'object' && inscripcion.plan
@@ -354,7 +354,7 @@ export async function ensureCurrentMonthPaymentForEnrollment(
     enrollment,
     timezone = DEFAULT_CLUB_TIMEZONE,
 ) {
-    if (!(await isAutoPaymentGenerationEnabled(models))) {
+    if (!(await isAutoDeportivaEnabled(models))) {
         return { created: false, omitted: true, skipped: true, reason: 'auto_disabled' };
     }
     const { mes, anio } = calendarMonthYearInTz(new Date(), timezone);
