@@ -1056,12 +1056,28 @@ const getUsers = asyncHandler(async (req, res) => {
     let filter = {};
 
     const escapeRegex = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const accentInsensitiveRegex = (token) => {
+        const folded = token.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        const pattern = escapeRegex(folded).replace(/[aeiounc]/gi, (ch) => {
+            switch (ch.toLowerCase()) {
+                case 'a': return '[aáàäâã]';
+                case 'e': return '[eéèëê]';
+                case 'i': return '[iíìïî]';
+                case 'o': return '[oóòöôõ]';
+                case 'u': return '[uúùüû]';
+                case 'n': return '[nñ]';
+                case 'c': return '[cç]';
+                default: return ch;
+            }
+        });
+        return new RegExp(pattern, 'i');
+    };
 
     if (req.query.search && req.query.search.trim() !== '') {
-        // Cada palabra debe aparecer en nombre, apellido o email (ej. "Juan Pérez" encuentra Juan + Pérez)
+        // Cada palabra debe aparecer en nombre, apellido o email (insensible a tildes y mayúsculas)
         const tokens = req.query.search.trim().split(/\s+/).filter(Boolean);
         filter.$and = tokens.map((token) => {
-            const rx = new RegExp(escapeRegex(token), 'i');
+            const rx = accentInsensitiveRegex(token);
             return {
                 $or: [
                     { nombre: rx },
