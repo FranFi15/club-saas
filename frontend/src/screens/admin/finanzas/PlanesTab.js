@@ -51,6 +51,8 @@ export default function PlanesTab({
   const [expandedDisc, setExpandedDisc] = useState({});
   const [assignTarget, setAssignTarget] = useState(null);
   const [autoGenEnabled, setAutoGenEnabled] = useState(true);
+  const [autoGenDeportiva, setAutoGenDeportiva] = useState(true);
+  const [autoGenSocial, setAutoGenSocial] = useState(true);
   const [autoGenLoading, setAutoGenLoading] = useState(true);
   const [autoGenSaving, setAutoGenSaving] = useState(false);
 
@@ -60,8 +62,12 @@ export default function PlanesTab({
       const headers = await getHeaders();
       const { data } = await clubApi.get('/financial/auto-payment-generation', { headers });
       setAutoGenEnabled(data?.generacionAutomaticaCuotas !== false);
+      setAutoGenDeportiva(data?.generacionAutomaticaDeportiva !== false);
+      setAutoGenSocial(data?.generacionAutomaticaSocial !== false);
     } catch {
       setAutoGenEnabled(true);
+      setAutoGenDeportiva(true);
+      setAutoGenSocial(true);
     } finally {
       setAutoGenLoading(false);
     }
@@ -71,32 +77,58 @@ export default function PlanesTab({
     loadAutoGen();
   }, [loadAutoGen]);
 
-  const toggleAutoGen = async (next) => {
+  const patchAutoGen = async (patch, rollback, successFallback) => {
     if (!canEditSocialFee || autoGenSaving) return;
-    const prev = autoGenEnabled;
-    setAutoGenEnabled(next);
     setAutoGenSaving(true);
     try {
       const headers = await getHeaders();
       const { data } = await clubApi.patch(
         '/financial/auto-payment-generation',
-        { generacionAutomaticaCuotas: next },
+        patch,
         { headers },
       );
       setAutoGenEnabled(data?.generacionAutomaticaCuotas !== false);
-      showAlert?.(
-        'Listo',
-        data?.message ||
-          (next
-            ? 'Las cuotas se generarán solas el día 1 y al dar de alta o inscribir.'
-            : 'Generación automática apagada. Podés generarlas o adelantarlas a mano.'),
-      );
+      setAutoGenDeportiva(data?.generacionAutomaticaDeportiva !== false);
+      setAutoGenSocial(data?.generacionAutomaticaSocial !== false);
+      if (successFallback) {
+        showAlert?.('Listo', data?.message || successFallback);
+      }
     } catch (e) {
-      setAutoGenEnabled(prev);
+      rollback?.();
       showAlert?.('Error', e.response?.data?.message || 'No se pudo actualizar el switch.');
     } finally {
       setAutoGenSaving(false);
     }
+  };
+
+  const toggleAutoGen = (next) => {
+    const prev = autoGenEnabled;
+    setAutoGenEnabled(next);
+    patchAutoGen(
+      { generacionAutomaticaCuotas: next },
+      () => setAutoGenEnabled(prev),
+      next
+        ? 'Las cuotas seleccionadas se generarán solas el día 1 y al dar de alta o inscribir.'
+        : 'Generación automática apagada. Podés generarlas o adelantarlas a mano.',
+    );
+  };
+
+  const toggleAutoGenSocial = (next) => {
+    const prev = autoGenSocial;
+    setAutoGenSocial(next);
+    patchAutoGen(
+      { generacionAutomaticaSocial: next },
+      () => setAutoGenSocial(prev),
+    );
+  };
+
+  const toggleAutoGenDeportiva = (next) => {
+    const prev = autoGenDeportiva;
+    setAutoGenDeportiva(next);
+    patchAutoGen(
+      { generacionAutomaticaDeportiva: next },
+      () => setAutoGenDeportiva(prev),
+    );
   };
 
   const planList = Array.isArray(plans) ? plans : [];
@@ -323,26 +355,57 @@ export default function PlanesTab({
           style={{ marginBottom: 16 }}
           contentStyle={styles.autoGenCard}
         >
-          <View style={{ flex: 1, paddingRight: 12 }}>
-            <Text style={{ color: theme.text, fontSize: 15, fontWeight: '700' }}>
-              Generación automática
-            </Text>
-            <Text style={{ color: theme.textMuted, fontSize: 12, marginTop: 4, lineHeight: 17 }}>
-              Si está activo, se crean solas el día 1 y también al dar de alta o inscribir (mes
-              actual). Apagalo si preferís generarlas o adelantarlas a mano.
-            </Text>
+          <View style={styles.autoGenRow}>
+            <View style={{ flex: 1, paddingRight: 12 }}>
+              <Text style={{ color: theme.text, fontSize: 15, fontWeight: '700' }}>
+                Generación automática
+              </Text>
+              <Text style={{ color: theme.textMuted, fontSize: 12, marginTop: 4, lineHeight: 17 }}>
+                Si está activo, se crean solas el día 1 y también al dar de alta o inscribir (mes
+                actual). Apagalo si preferís generarlas o adelantarlas a mano.
+              </Text>
+            </View>
+            {autoGenLoading || autoGenSaving ? (
+              <ClubSpinLoader size={40} />
+            ) : (
+              <Switch
+                value={autoGenEnabled}
+                onValueChange={toggleAutoGen}
+                disabled={!canEditSocialFee}
+                trackColor={{ true: `${cc}99`, false: '#9ca3af55' }}
+                thumbColor={autoGenEnabled ? cc : '#f4f4f5'}
+              />
+            )}
           </View>
-          {autoGenLoading || autoGenSaving ? (
-            <ClubSpinLoader size={40} />
-          ) : (
-            <Switch
-              value={autoGenEnabled}
-              onValueChange={toggleAutoGen}
-              disabled={!canEditSocialFee}
-              trackColor={{ true: `${cc}99`, false: '#9ca3af55' }}
-              thumbColor={autoGenEnabled ? cc : '#f4f4f5'}
-            />
-          )}
+
+          {autoGenEnabled && !autoGenLoading ? (
+            <View style={[styles.autoGenSubWrap, { borderTopColor: theme.border }]}>
+              <View style={styles.autoGenSubRow}>
+                <Text style={{ color: theme.text, fontSize: 14, fontWeight: '600', flex: 1 }}>
+                  Cuotas sociales
+                </Text>
+                <Switch
+                  value={autoGenSocial}
+                  onValueChange={toggleAutoGenSocial}
+                  disabled={!canEditSocialFee || autoGenSaving}
+                  trackColor={{ true: `${cc}99`, false: '#9ca3af55' }}
+                  thumbColor={autoGenSocial ? cc : '#f4f4f5'}
+                />
+              </View>
+              <View style={[styles.autoGenSubRow, { marginTop: 8 }]}>
+                <Text style={{ color: theme.text, fontSize: 14, fontWeight: '600', flex: 1 }}>
+                  Cuotas deportivas
+                </Text>
+                <Switch
+                  value={autoGenDeportiva}
+                  onValueChange={toggleAutoGenDeportiva}
+                  disabled={!canEditSocialFee || autoGenSaving}
+                  trackColor={{ true: `${cc}99`, false: '#9ca3af55' }}
+                  thumbColor={autoGenDeportiva ? cc : '#f4f4f5'}
+                />
+              </View>
+            </View>
+          ) : null}
         </DesignCard>
 
         <CuotaSocialSection
@@ -560,8 +623,21 @@ export default function PlanesTab({
 
 const styles = {
   autoGenCard: {
+    flexDirection: 'column',
+  },
+  autoGenRow: {
     flexDirection: 'row',
     alignItems: 'center',
+  },
+  autoGenSubWrap: {
+    borderTopWidth: 1,
+    marginTop: 12,
+    paddingTop: 10,
+  },
+  autoGenSubRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
   },
   toolbar: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
   toolbarBtn: {

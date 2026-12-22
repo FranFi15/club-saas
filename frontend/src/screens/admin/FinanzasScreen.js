@@ -223,6 +223,9 @@ export default function FinanzasScreen({ route }) {
   );
   const [periodBusy, setPeriodBusy] = useState(false);
   const [periodBusyLabel, setPeriodBusyLabel] = useState('Procesando…');
+  const [generateModalOpen, setGenerateModalOpen] = useState(false);
+  const [genSocial, setGenSocial] = useState(true);
+  const [genDeportiva, setGenDeportiva] = useState(true);
   const [moreOpen, setMoreOpen] = useState(false);
   const [moreBackdropArmed, setMoreBackdropArmed] = useState(false);
 
@@ -1200,37 +1203,52 @@ export default function FinanzasScreen({ route }) {
   };
 
   const runGenerateMonth = () => {
-    setAlertConfig({
-      visible: true,
-      title: 'Generar cuotas',
-      message: `¿Generamos las cuotas de ${MN[mes - 1]} ${anio} para las inscripciones activas con plan? Las que ya están creadas se dejan como están.`,
-      showCancel: true,
-      confirmText: 'Generar',
-      onConfirm: async () => {
-        setAlertConfig((p) => ({ ...p, visible: false }));
-        startPeriodBusy(`Generando cuotas de ${MN[mes - 1]} ${anio}…`);
-        try {
-          const h = await getHeaders();
-          const { data } = await clubApi.post(
-            '/financial/payments/generate',
-            { mes, anio },
-            { headers: h },
-          );
-          const st = data?.estadisticas || {};
-          await fetchPayments();
-          refresh?.();
-          stopPeriodBusy();
-          showAlert(
-            'Listo',
-            `Creadas: ${st.cuotasCreadas || 0}. Omitidas: ${st.cuotasOmitidas || 0}. Sin cuota deportiva: ${st.inscripcionesSinPlan || 0}.`,
-          );
-        } catch (e) {
-          stopPeriodBusy();
-          showAlert('Error', e.response?.data?.message || 'No se pudieron generar las cuotas.');
-        }
-      },
-      onCancel: () => setAlertConfig((p) => ({ ...p, visible: false })),
-    });
+    setGenSocial(true);
+    setGenDeportiva(true);
+    setGenerateModalOpen(true);
+  };
+
+  const confirmGenerateMonth = async () => {
+    if (!genSocial && !genDeportiva) return;
+    setGenerateModalOpen(false);
+    startPeriodBusy(`Generando cuotas de ${MN[mes - 1]} ${anio}…`);
+    try {
+      const h = await getHeaders();
+      const { data } = await clubApi.post(
+        '/financial/payments/generate',
+        { mes, anio, incluirSocial: genSocial, incluirDeportiva: genDeportiva },
+        { headers: h, timeout: 180000 },
+      );
+      const st = data?.estadisticas || {};
+      const soc = data?.cuotaSocial || {};
+      await fetchPayments();
+      refresh?.();
+      stopPeriodBusy();
+      const parts = [];
+      if (genDeportiva) {
+        parts.push(
+          `Deportivas — Creadas: ${st.cuotasCreadas || 0}, Omitidas: ${st.cuotasOmitidas || 0}, Sin plan: ${st.inscripcionesSinPlan || 0}.`,
+        );
+      }
+      if (genSocial) {
+        parts.push(
+          `Sociales — Creadas: ${soc.cuotasCreadas || 0}, Omitidas: ${soc.cuotasOmitidas || 0}.`,
+        );
+      }
+      showAlert('Listo', parts.join('\n'));
+    } catch (e) {
+      stopPeriodBusy();
+      if (e.code === 'ECONNABORTED') {
+        fetchPayments();
+        refresh?.();
+        showAlert(
+          'En proceso',
+          'La generación está tardando más de lo normal, pero sigue ejecutándose en el servidor. Actualizá en unos segundos para ver las cuotas.',
+        );
+        return;
+      }
+      showAlert('Error', e.response?.data?.message || 'No se pudieron generar las cuotas.');
+    }
   };
 
   const runCheckOverdue = () => {
@@ -2080,6 +2098,82 @@ export default function FinanzasScreen({ route }) {
                   <Text style={s.saveBtnTxt}>{editingPlan ? 'Guardar cambios' : 'Crear cuota deportiva'}</Text>
               )}
             </TouchableOpacity>
+      </FormSheet>
+
+      <FormSheet
+        visible={generateModalOpen}
+        onClose={() => setGenerateModalOpen(false)}
+        title="Elegir cuotas a generar"
+        theme={theme}
+        isDarkMode={isDarkMode}
+      >
+        <Text style={{ color: theme.textMuted, fontSize: 13, marginBottom: 14, lineHeight: 19 }}>
+          Seleccioná qué cuotas generar para {MN[mes - 1]} {anio}. Las que ya están creadas se dejan como están.
+        </Text>
+
+        {[
+          {
+            key: 'social',
+            label: 'Cuotas sociales',
+            sub: 'Cuota social mensual del club',
+            value: genSocial,
+            toggle: () => setGenSocial((v) => !v),
+          },
+          {
+            key: 'deportiva',
+            label: 'Cuotas deportivas',
+            sub: 'Inscripciones activas con plan',
+            value: genDeportiva,
+            toggle: () => setGenDeportiva((v) => !v),
+          },
+        ].map((opt) => (
+          <TouchableOpacity
+            key={opt.key}
+            onPress={opt.toggle}
+            activeOpacity={0.8}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              paddingVertical: 12,
+              paddingHorizontal: 14,
+              borderRadius: 10,
+              borderWidth: 1,
+              borderColor: opt.value ? cc : theme.border,
+              backgroundColor: opt.value ? `${cc}14` : theme.background,
+              marginBottom: 10,
+              gap: 12,
+            }}
+          >
+            <Ionicons
+              name={opt.value ? 'checkbox' : 'square-outline'}
+              size={22}
+              color={opt.value ? cc : theme.textMuted}
+            />
+            <View style={{ flex: 1 }}>
+              <Text style={{ color: theme.text, fontSize: 15, fontWeight: '700' }}>
+                {opt.label}
+              </Text>
+              <Text style={{ color: theme.textMuted, fontSize: 12, marginTop: 2 }}>
+                {opt.sub}
+              </Text>
+            </View>
+          </TouchableOpacity>
+        ))}
+
+        <TouchableOpacity
+          style={[
+            s.saveBtn,
+            {
+              backgroundColor: cc,
+              marginTop: 8,
+              opacity: !genSocial && !genDeportiva ? 0.45 : 1,
+            },
+          ]}
+          onPress={confirmGenerateMonth}
+          disabled={!genSocial && !genDeportiva}
+        >
+          <Text style={s.saveBtnTxt}>Generar</Text>
+        </TouchableOpacity>
       </FormSheet>
 
       <BusyOverlay
