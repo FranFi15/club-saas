@@ -21,6 +21,7 @@ import DesignCard from '../../../components/DesignCard';
 import Foldable, { FoldableChevron } from '../../../components/Foldable';
 import { ThemeContext } from '../../../context/ThemeContext';
 import { clubApi } from '../../../utils/api';
+import { includesSearch } from '../../../utils/textSearch';
 import { AlertHost } from '../../../components/CustomAlert';
 
 export default function PlanesTab({
@@ -141,13 +142,10 @@ export default function PlanesTab({
   );
 
   const filteredPlans = useMemo(() => {
-    const q = planSearch.trim().toLowerCase();
-    if (!q) return planList;
-    return planList.filter((p) => {
-      const nombre = (p.nombre || '').toLowerCase();
-      const desc = (p.descripcion || '').toLowerCase();
-      return nombre.includes(q) || desc.includes(q);
-    });
+    if (!planSearch.trim()) return planList;
+    return planList.filter(
+      (p) => includesSearch(p.nombre, planSearch) || includesSearch(p.descripcion, planSearch),
+    );
   }, [planList, planSearch]);
 
   const categoriesByDiscipline = useMemo(() => {
@@ -171,7 +169,7 @@ export default function PlanesTab({
     return p || null;
   };
 
-  const assignQuery = assignSearch.trim().toLowerCase();
+  const assignQuery = assignSearch.trim();
 
   const filteredAssignment = useMemo(() => {
     const q = assignQuery;
@@ -181,15 +179,13 @@ export default function PlanesTab({
         const allCats = categoriesByDiscipline[did] || [];
         if (!q) return { disc, cats: allCats, showDisciplinePlan: true, autoExpand: false };
 
-        const discName = (disc.nombre || '').toLowerCase();
-        const discPlanName = (planLabel(disc.planDefault)?.nombre || '').toLowerCase();
-        const discMatches = discName.includes(q) || discPlanName.includes(q);
+        const discMatches =
+          includesSearch(disc.nombre, q) || includesSearch(planLabel(disc.planDefault)?.nombre, q);
 
-        const matchingCats = allCats.filter((cat) => {
-          const catName = (cat.nombre || '').toLowerCase();
-          const catPlanName = (planLabel(cat.planDefault)?.nombre || '').toLowerCase();
-          return catName.includes(q) || catPlanName.includes(q);
-        });
+        const matchingCats = allCats.filter(
+          (cat) =>
+            includesSearch(cat.nombre, q) || includesSearch(planLabel(cat.planDefault)?.nombre, q),
+        );
 
         if (discMatches) {
           return { disc, cats: allCats, showDisciplinePlan: true, autoExpand: true };

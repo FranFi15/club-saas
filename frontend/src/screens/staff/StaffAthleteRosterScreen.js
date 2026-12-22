@@ -17,6 +17,7 @@ import { ClubContext } from '../../context/ClubContext';
 import { ThemeContext } from '../../context/ThemeContext';
 import { getToken } from '../../utils/storage';
 import { clubApi } from '../../utils/api';
+import { normalizeSearchText } from '../../utils/textSearch';
 import CustomAlert from '../../components/CustomAlert';
 import CoachScreenHeader from '../../components/CoachScreenHeader';
 import NutriBodyFatMethodHeaderPicker from '../../components/NutriBodyFatMethodHeaderPicker';
@@ -38,13 +39,13 @@ const EMPTY_BY_ROL = {
 };
 
 function matchesSearch(row, q) {
-  const needle = q.trim().toLowerCase();
+  const needle = normalizeSearchText(q).trim();
   if (!needle) return true;
   const a = row.atleta;
-  const name = (formatUserName(a) || '').toLowerCase();
-  const dni = String(a?.dni || '').toLowerCase();
-  const cats = (row.categorias || []).map((c) => `${c.nombre} ${c.disciplina?.nombre || ''}`).join(' ');
-  return name.includes(needle) || dni.includes(needle) || cats.toLowerCase().includes(needle);
+  const name = normalizeSearchText(formatUserName(a));
+  const dni = normalizeSearchText(a?.dni);
+  const cats = normalizeSearchText((row.categorias || []).map((c) => `${c.nombre} ${c.disciplina?.nombre || ''}`).join(' '));
+  return name.includes(needle) || dni.includes(needle) || cats.includes(needle);
 }
 
 function categoryLabel(categorias) {

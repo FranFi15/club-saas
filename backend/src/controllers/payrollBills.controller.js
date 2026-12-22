@@ -1,6 +1,6 @@
 import asyncHandler from 'express-async-handler';
 import mongoose from 'mongoose';
-import { parsePageLimit, paginationMeta, escapeRegex } from '../utils/pagination.js';
+import { parsePageLimit, paginationMeta, accentInsensitiveRegex } from '../utils/pagination.js';
 import { PAYROLL_STAFF_ROLES, PAYROLL_METODOS, isPayrollEligible } from '../models/payroll.model.js';
 import { BILL_METODOS } from '../models/bill.model.js';
 
@@ -220,7 +220,7 @@ const listBills = asyncHandler(async (req, res) => {
 
     const search = String(req.query.search || '').trim();
     if (search) {
-        filter.concepto = { $regex: escapeRegex(search), $options: 'i' };
+        filter.concepto = accentInsensitiveRegex(search);
     }
 
     const mes = Number(req.query.mes);

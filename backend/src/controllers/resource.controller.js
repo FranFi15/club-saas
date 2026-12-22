@@ -1,7 +1,7 @@
 import asyncHandler from 'express-async-handler';
 import { isTutorOf } from '../utils/userQuery.js';
 import mongoose from 'mongoose';
-import { parsePageLimit, paginationMeta } from '../utils/pagination.js';
+import { parsePageLimit, paginationMeta, accentInsensitiveRegex } from '../utils/pagination.js';
 import {
     deliverResourceToChat,
     countSuccessfulDeliveries,
@@ -144,7 +144,7 @@ const getSentResources = asyncHandler(async (req, res) => {
 
     const q = String(req.query.q || '').trim().slice(0, 80);
     if (q) {
-        const rx = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+        const rx = accentInsensitiveRegex(q);
         const text = { $or: [{ titulo: rx }, { descripcion: rx }] };
         if (filter.$or) {
             const destino = filter.$or;
@@ -267,7 +267,7 @@ const getMyResources = asyncHandler(async (req, res) => {
     if (tipos.includes(req.query.tipo)) clauses.push({ tipo: req.query.tipo });
     const q = String(req.query.q || '').trim().slice(0, 80);
     if (q) {
-        const rx = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+        const rx = accentInsensitiveRegex(q);
         clauses.push({ $or: [{ titulo: rx }, { descripcion: rx }] });
     }
     const filter = clauses.length === 1 ? clauses[0] : { $and: clauses };

@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, Modal, TextInput, FlatList, Platform, Dimensions } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { includesSearch } from '../utils/textSearch';
 
 const WINDOW_HEIGHT = Dimensions.get('window').height;
 
@@ -24,7 +25,7 @@ export default function SearchableDropdown({
 
   const filteredData = useMemo(() => {
     if (!search) return data;
-    return data.filter(item => item.label.toLowerCase().includes(search.toLowerCase()));
+    return data.filter(item => includesSearch(item.label, search));
   }, [data, search]);
 
   const handleSelect = (val) => {

@@ -29,6 +29,29 @@ export function escapeRegex(str) {
 }
 
 /**
+ * Case- and accent-insensitive regex for Spanish/Latin search terms
+ * (e.g. "lopez" matches "López", "LÓPEZ", "lopez").
+ */
+export function accentInsensitiveRegex(term) {
+  const folded = String(term || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  const pattern = escapeRegex(folded).replace(/[aeiounc]/gi, (ch) => {
+    switch (ch.toLowerCase()) {
+      case 'a': return '[aáàäâã]';
+      case 'e': return '[eéèëê]';
+      case 'i': return '[iíìïî]';
+      case 'o': return '[oóòöôõ]';
+      case 'u': return '[uúùüû]';
+      case 'n': return '[nñ]';
+      case 'c': return '[cç]';
+      default: return ch;
+    }
+  });
+  return new RegExp(pattern, 'i');
+}
+
+/**
  * Filtro de usuarios por nombre/apellido/email (tokens AND).
  * Multi-rol: `rol` / `roles` match primary `rol` or `roles[]`.
  * @param {string} search
@@ -40,7 +63,7 @@ export function buildUserSearchFilter(search, { rol, roles } = {}) {
 
   const tokens = trimmed.split(/\s+/).filter(Boolean);
   const and = tokens.map((token) => {
-    const rx = new RegExp(escapeRegex(token), 'i');
+    const rx = accentInsensitiveRegex(token);
     return { $or: [{ nombre: rx }, { apellido: rx }, { email: rx }] };
   });
 
@@ -66,7 +89,7 @@ export function buildAthletePlantelSearchFilter(search) {
   const tokens = trimmed.split(/\s+/).filter(Boolean);
   return {
     $and: tokens.map((token) => {
-      const rx = new RegExp(escapeRegex(token), 'i');
+      const rx = accentInsensitiveRegex(token);
       return { $or: [{ nombre: rx }, { apellido: rx }, { email: rx }, { dni: rx }] };
     }),
   };

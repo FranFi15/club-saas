@@ -11,6 +11,7 @@ import { ClubContext } from '../../context/ClubContext';
 import { ThemeContext } from '../../context/ThemeContext';
 import { getToken } from '../../utils/storage';
 import { clubApi } from '../../utils/api';
+import { includesSearch } from '../../utils/textSearch';
 import CustomAlert from '../../components/CustomAlert';
 import CoachScreenHeader from '../../components/CoachScreenHeader';
 import DesignCard from '../../components/DesignCard';
@@ -541,10 +542,9 @@ export default function CoachCategoryDetailScreen({ navigation, route }) {
   };
 
   const docUserMatches = useMemo(() => {
-    const q = docUserQuery.trim().toLowerCase();
-    if (!q || docAtletaFilter) return [];
+    if (!docUserQuery.trim() || docAtletaFilter) return [];
     return enrollments
-      .filter((e) => e.atleta?._id && formatUserName(e.atleta).toLowerCase().includes(q))
+      .filter((e) => e.atleta?._id && includesSearch(formatUserName(e.atleta), docUserQuery))
       .slice(0, 6);
   }, [docUserQuery, docAtletaFilter, enrollments]);
 

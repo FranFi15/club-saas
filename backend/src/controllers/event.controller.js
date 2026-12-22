@@ -1,5 +1,6 @@
 import asyncHandler from 'express-async-handler';
 import mongoose from 'mongoose';
+import { accentInsensitiveRegex, escapeRegex } from '../utils/pagination.js';
 import {
     resolveDiscountPeople,
     resolveDiscountPeopleFromHolders,
@@ -686,10 +687,6 @@ export const listPricingPickers = asyncHandler(async (req, res) => {
     res.json({ cuotasSociales, planes, roles: MEMBER_ROLES });
 });
 
-function escapeRegex(s) {
-    return String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
 export const searchEventBuyers = asyncHandler(async (req, res) => {
     const q = String(req.query.q || '').trim();
     if (q.length < 2) return res.json([]);
@@ -698,7 +695,7 @@ export const searchEventBuyers = asyncHandler(async (req, res) => {
     const users = await User.find({
         estado: { $ne: 'inactivo' },
         $and: tokens.map((token) => {
-            const rx = new RegExp(escapeRegex(token), 'i');
+            const rx = accentInsensitiveRegex(token);
             const digits = token.replace(/\D/g, '');
             const ors = [{ nombre: rx }, { apellido: rx }, { email: rx }, { dni: rx }];
             if (digits.length >= 2 && digits !== token) {

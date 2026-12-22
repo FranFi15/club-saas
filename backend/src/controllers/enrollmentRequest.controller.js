@@ -6,6 +6,7 @@ import {
     isOverCategoryMaxAge,
 } from '../utils/ageHelper.js';
 import { sortUsersByName, userNameCollation, userNameMongoSort } from '../utils/listSort.js';
+import { accentInsensitiveRegex } from '../utils/pagination.js';
 import { categorySexoError, applyCategorySexoToAthlete } from '../utils/atletaSexo.js';
 import { applyFamilyDiscountToEnrollment } from '../services/familyDiscount.service.js';
 import { ensureCurrentMonthPaymentForEnrollment } from '../services/generateMonthlyPayments.service.js';
@@ -138,8 +139,11 @@ const getAvailableAthletesForCategory = asyncHandler(async (req, res) => {
         and.push({ _id: { $nin: excludeIds } });
     }
     if (search.length >= 2) {
-        const re = new RegExp(search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-        and.push({ $or: [{ nombre: re }, { apellido: re }, { dni: re }, { email: re }] });
+        const tokens = search.split(/\s+/).filter(Boolean);
+        for (const token of tokens) {
+            const re = accentInsensitiveRegex(token);
+            and.push({ $or: [{ nombre: re }, { apellido: re }, { dni: re }, { email: re }] });
+        }
     }
     const filter = { $and: and };
 

@@ -5,6 +5,7 @@ import { Ionicons } from '@expo/vector-icons';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import QRCode from 'react-native-qrcode-svg';
 import { clubApi } from '../utils/api';
+import { includesSearch } from '../utils/textSearch';
 import { getToken } from '../utils/storage';
 import { useCachedFocusLoad } from '../hooks/useCachedFocusLoad';
 import { profileCardStyles } from './ProfileInfoRow';
@@ -168,10 +169,9 @@ export default function ProfileLoyaltySection({
   };
 
   const creditRewards = useMemo(() => {
-    const q = sponsorFilter.trim().toLowerCase();
     const list = rewards.filter((r) => Number(r.costoPuntos) > 0);
-    if (!q) return list;
-    return list.filter((r) => String(r.sponsor?.nombre || '').toLowerCase().includes(q));
+    if (!sponsorFilter.trim()) return list;
+    return list.filter((r) => includesSearch(r.sponsor?.nombre, sponsorFilter));
   }, [rewards, sponsorFilter]);
 
   const filteredBenefitSponsors = useMemo(() => {
@@ -180,9 +180,8 @@ export default function ProfileLoyaltySection({
       const free = Array.isArray(sp.descuentosLibres) ? sp.descuentosLibres : [];
       return lines.length > 0 || free.length > 0;
     });
-    const q = sponsorFilter.trim().toLowerCase();
-    if (!q) return withContent;
-    return withContent.filter((s) => String(s.nombre || '').toLowerCase().includes(q));
+    if (!sponsorFilter.trim()) return withContent;
+    return withContent.filter((s) => includesSearch(s.nombre, sponsorFilter));
   }, [benefitSponsors, sponsorFilter]);
 
   if (loading && !me) {

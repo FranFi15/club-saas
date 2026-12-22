@@ -24,6 +24,7 @@ import DesignCard from '../../components/DesignCard';
 import FormSheet from '../../components/FormSheet';
 import { sortByNombre } from '../../utils/listSort';
 import { readScreenCache, useCachedFocusLoad } from '../../hooks/useCachedFocusLoad';
+import { includesSearch } from '../../utils/textSearch';
 import { isClubOwnerRole } from '../../constants/appRoles';
 import { useAdminDesktopLayout } from '../../hooks/useAdminDesktopLayout';
 import { padCatalogData, isCatalogSpacer } from './adminCatalog';
@@ -116,8 +117,8 @@ export default function EstructuraScreen({ navigation }) {
     if (searchQuery.trim() === '') {
       setFilteredDisciplines(disciplines);
     } else {
-      const filtered = disciplines.filter(discipline => 
-        discipline.nombre.toLowerCase().includes(searchQuery.toLowerCase())
+      const filtered = disciplines.filter(discipline =>
+        includesSearch(discipline.nombre, searchQuery)
       );
       setFilteredDisciplines(filtered);
     }
