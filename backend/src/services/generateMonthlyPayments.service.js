@@ -367,43 +367,158 @@ export async function generateMonthlyPaymentsForTenant(
     anio,
     timezone = DEFAULT_CLUB_TIMEZONE,
 ) {
-    const { Enrollment, User } = models;
+    const { Enrollment, User, Payment, Schedule, Category } = models;
+    const mesNum = Number(mes);
+    const anioNum = Number(anio);
 
     await reconcileDisciplineBillingFlags(models);
 
-    const inscripcionesActivas = await Enrollment.find({
-        estado: 'activo',
-        esFacturacion: true,
-        plan: { $ne: null },
-    })
-        .select('atleta plan categoria descuentoPorcentaje motivoDescuento esFacturacion')
-        .populate('plan')
-        .populate({
-            path: 'categoria',
-            select: 'nombre disciplina',
-            populate: { path: 'disciplina', select: 'nombre' },
-        });
+    const [inscripcionesActivas, todasActivas, partialSlots, allCats, existingPayments] =
+        await Promise.all([
+            Enrollment.find({
+                estado: 'activo',
+                esFacturacion: true,
+                plan: { $ne: null },
+            })
+                .select('atleta plan categoria descuentoPorcentaje motivoDescuento esFacturacion')
+                .populate('plan')
+                .populate({
+                    path: 'categoria',
+                    select: 'nombre disciplina',
+                    populate: { path: 'disciplina', select: 'nombre' },
+                })
+                .lean(),
+            Enrollment.countDocuments({ estado: 'activo' }),
+            Schedule.find({
+                descuentosMesesParciales: {
+                    $elemMatch: { mes: mesNum, anio: anioNum },
+                },
+            })
+                .select('categoria descuentosMesesParciales')
+                .lean(),
+            Category.find({}).select('_id disciplina').lean(),
+            Payment.find({
+                mes: mesNum,
+                anio: anioNum,
+                $or: [{ tipo: 'entrenamiento' }, { tipo: { $exists: false } }, { tipo: null }],
+            })
+                .select('atleta plan categoria')
+                .lean(),
+        ]);
 
-    const todasActivas = await Enrollment.countDocuments({ estado: 'activo' });
     const inscripcionesSinPlan = Math.max(0, todasActivas - inscripcionesActivas.length);
 
     const atletaIds = [...new Set(inscripcionesActivas.map((i) => String(i.atleta)).filter(Boolean))];
     const activos = atletaIds.length
-        ? await User.find({ _id: { $in: atletaIds }, estado: { $ne: 'inactivo' } }).select('_id').lean()
+        ? await User.find({ _id: { $in: atletaIds }, estado: { $ne: 'inactivo' } })
+              .select('_id esPrueba rol roles')
+              .lean()
         : [];
-    const activosSet = new Set(activos.map((u) => String(u._id)));
+    const activeUsersMap = new Map(activos.map((u) => [String(u._id), u]));
 
-    let cuotasCreadas = 0;
+    // Map categoriaId -> max partial-month discount % for (mes, anio)
+    const partialPctByCat = new Map();
+    for (const s of partialSlots) {
+        const cid = String(s.categoria || '');
+        if (!cid) continue;
+        let max = partialPctByCat.get(cid) || 0;
+        for (const d of s.descuentosMesesParciales || []) {
+            if (Number(d.mes) === mesNum && Number(d.anio) === anioNum) {
+                const pct = Number(d.porcentaje) || 0;
+                if (pct > max) max = pct;
+            }
+        }
+        if (max > 0) partialPctByCat.set(cid, max);
+    }
+
+    // Map categoriaId -> disciplinaId
+    const discByCat = new Map();
+    for (const c of allCats) {
+        if (c.disciplina) discByCat.set(String(c._id), String(c.disciplina));
+    }
+
+    // Existing training payments for (mes, anio) keyed by atleta:disciplina and atleta:plan
+    const existingByDisc = new Set();
+    const existingByPlan = new Set();
+    for (const p of existingPayments) {
+        const aid = String(p.atleta || '');
+        if (!aid) continue;
+        if (p.plan) existingByPlan.add(`${aid}:${String(p.plan)}`);
+        const cid = p.categoria ? String(p.categoria) : '';
+        const did = cid ? discByCat.get(cid) : '';
+        if (did) existingByDisc.add(`${aid}:${did}`);
+    }
+
     let cuotasOmitidas = 0;
+    const toInsert = [];
+    const becaCleanups = [];
 
     for (const insc of inscripcionesActivas) {
-        if (!activosSet.has(String(insc.atleta))) {
+        const atletaId = insc.atleta?._id || insc.atleta;
+        const aid = String(atletaId || '');
+        const user = activeUsersMap.get(aid);
+        if (!user || (user.esPrueba && userHasRole(user, 'atleta'))) {
             cuotasOmitidas++;
             continue;
         }
-        const result = await ensurePaymentForEnrollment(models, insc, mes, anio, timezone);
-        if (result.created) cuotasCreadas++;
-        else cuotasOmitidas++;
+
+        const categoriaId = insc.categoria?._id || insc.categoria;
+        if (isBecaPlan(insc.plan)) {
+            becaCleanups.push(
+                removeOpenTrainingPaymentsForBeca(models, {
+                    atletaId,
+                    planId: insc.plan._id || insc.plan,
+                    categoriaId,
+                }),
+            );
+            cuotasOmitidas++;
+            continue;
+        }
+
+        const partialPct = categoriaId ? partialPctByCat.get(String(categoriaId)) || 0 : 0;
+        const amounts = paymentAmountsFromEnrollment(insc, { partialMonthPct: partialPct });
+        if (!amounts) {
+            cuotasOmitidas++;
+            continue;
+        }
+
+        const disciplinaId = disciplinaIdFromEnrollment(insc);
+        const discKey = disciplinaId ? `${aid}:${String(disciplinaId)}` : '';
+        const planKey = `${aid}:${String(amounts.planId)}`;
+
+        if ((discKey && existingByDisc.has(discKey)) || (!discKey && existingByPlan.has(planKey))) {
+            cuotasOmitidas++;
+            continue;
+        }
+
+        if (discKey) existingByDisc.add(discKey);
+        existingByPlan.add(planKey);
+
+        const ymd = `${anioNum}-${String(mesNum).padStart(2, '0')}-${String(amounts.diaVenc).padStart(2, '0')}`;
+        toInsert.push({
+            atleta: atletaId,
+            plan: amounts.planId,
+            categoria: categoriaId,
+            mes: mesNum,
+            anio: anioNum,
+            montoOriginal: amounts.valorCuota,
+            descuentoAplicado: amounts.dineroDescontado,
+            motivoDescuento: amounts.motivoDescuento,
+            montoFinal: amounts.montoAFacturar,
+            fechaVencimiento: zonedWallTimeToDate(ymd, '23:59', timezone),
+            estado: 'pendiente',
+            tipo: 'entrenamiento',
+        });
+    }
+
+    if (becaCleanups.length) {
+        await Promise.all(becaCleanups);
+    }
+
+    let cuotasCreadas = 0;
+    if (toInsert.length) {
+        const inserted = await Payment.insertMany(toInsert, { ordered: false });
+        cuotasCreadas = inserted.length;
     }
 
     return {

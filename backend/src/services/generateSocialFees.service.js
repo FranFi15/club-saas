@@ -335,20 +335,28 @@ export async function generateSocialFeesForTenant(
     anio,
     timezone = DEFAULT_CLUB_TIMEZONE,
 ) {
-    const { User } = models;
+    const { User, SocialFee, Payment } = models;
+    const mesNum = Number(mes);
+    const anioNum = Number(anio);
     await ensureSocialFeesMigrated(models);
 
-    const clientes = await User.find({
-        ...roleQueryMany(SOCIAL_FEE_ELIGIBLE_ROLES),
-        estado: { $ne: 'inactivo' },
-        exentoCuotaSocial: { $ne: true },
-        cuotaSocialAsignada: { $ne: null },
-        esPrueba: { $ne: true },
-    })
-        .select(
-            'rol roles estado exentoCuotaSocial cuotaSocialAsignada esPrueba cuotaSocialDesdeMes cuotaSocialDesdeAnio',
-        )
-        .lean();
+    const [clientes, activeFees, existingSocialPayments] = await Promise.all([
+        User.find({
+            ...roleQueryMany(SOCIAL_FEE_ELIGIBLE_ROLES),
+            estado: { $ne: 'inactivo' },
+            exentoCuotaSocial: { $ne: true },
+            cuotaSocialAsignada: { $ne: null },
+            esPrueba: { $ne: true },
+        })
+            .select(
+                'rol roles estado exentoCuotaSocial cuotaSocialAsignada esPrueba cuotaSocialDesdeMes cuotaSocialDesdeAnio',
+            )
+            .lean(),
+        SocialFee.find({ activo: true }).lean(),
+        Payment.find({ tipo: 'social', mes: mesNum, anio: anioNum })
+            .select('atleta cuotaSocial montoFinal estado')
+            .lean(),
+    ]);
 
     if (!clientes.length) {
         return {
@@ -361,15 +369,80 @@ export async function generateSocialFeesForTenant(
         };
     }
 
-    let cuotasCreadas = 0;
+    const feeById = new Map(activeFees.map((f) => [String(f._id), f]));
+    const existingByUser = new Map(existingSocialPayments.map((p) => [String(p.atleta), p]));
+    const targetKey = anioNum * 100 + mesNum;
+
     let cuotasOmitidas = 0;
-    let cuotasActualizadas = 0;
+    const toInsert = [];
+    const retargetJobs = [];
 
     for (const cliente of clientes) {
-        const result = await ensureSocialFeeForUser(models, cliente, mes, anio, timezone);
-        if (result.created) cuotasCreadas++;
-        else if (result.updated) cuotasActualizadas++;
-        else cuotasOmitidas++;
+        const uid = String(cliente._id);
+        const desdeMes = Number(cliente.cuotaSocialDesdeMes);
+        const desdeAnio = Number(cliente.cuotaSocialDesdeAnio);
+        if (
+            Number.isFinite(desdeMes) &&
+            Number.isFinite(desdeAnio) &&
+            desdeMes >= 1 &&
+            desdeMes <= 12 &&
+            desdeAnio >= 2000 &&
+            targetKey < desdeAnio * 100 + desdeMes
+        ) {
+            cuotasOmitidas++;
+            continue;
+        }
+
+        const cuotaSocial = feeById.get(String(cliente.cuotaSocialAsignada));
+        if (!cuotaSocial || !(Number(cuotaSocial.monto) > 0)) {
+            cuotasOmitidas++;
+            continue;
+        }
+
+        const existente = existingByUser.get(uid);
+        if (existente) {
+            if (['pendiente', 'vencido'].includes(existente.estado)) {
+                const sameFee = String(existente.cuotaSocial) === String(cuotaSocial._id);
+                const sameMonto = Number(existente.montoFinal) === Number(cuotaSocial.monto);
+                if (!sameFee || !sameMonto) {
+                    retargetJobs.push(
+                        retargetOpenSocialPayment(models, cliente._id, cuotaSocial, timezone),
+                    );
+                    continue;
+                }
+            }
+            cuotasOmitidas++;
+            continue;
+        }
+
+        const monto = Number(cuotaSocial.monto) || 0;
+        const diaVenc = cuotaSocial.diaVencimiento || 10;
+        const ymd = `${anioNum}-${String(mesNum).padStart(2, '0')}-${String(diaVenc).padStart(2, '0')}`;
+
+        toInsert.push({
+            atleta: cliente._id,
+            tipo: 'social',
+            cuotaSocial: cuotaSocial._id,
+            mes: mesNum,
+            anio: anioNum,
+            montoOriginal: monto,
+            descuentoAplicado: 0,
+            montoFinal: monto,
+            fechaVencimiento: zonedWallTimeToDate(ymd, '23:59', timezone),
+            estado: 'pendiente',
+        });
+    }
+
+    let cuotasActualizadas = 0;
+    if (retargetJobs.length) {
+        await Promise.all(retargetJobs);
+        cuotasActualizadas = retargetJobs.length;
+    }
+
+    let cuotasCreadas = 0;
+    if (toInsert.length) {
+        const inserted = await Payment.insertMany(toInsert, { ordered: false });
+        cuotasCreadas = inserted.length;
     }
 
     return {
